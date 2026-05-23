@@ -49,7 +49,9 @@ type SandboxState = {
   fen: string;
   originIndex: number;
   replyMove?: string;
+  replySan?: string;
   status: string;
+  moves: string[];
 };
 
 const classificationLabels: Record<MoveClassification, string> = {
@@ -456,6 +458,7 @@ function App() {
           ? {
               ...current,
               replyMove,
+              replySan: replySan ?? undefined,
               status: replySan ? `Engine reply: ${replySan}` : 'No engine reply found',
             }
           : current,
@@ -489,6 +492,29 @@ function App() {
       fen,
       originIndex: move.ply - 1,
       status: `Trying ${move.bestMoveSan}`,
+      moves: [move.bestMoveSan],
+    });
+    void analyzeSandboxReply(fen);
+  }
+
+  function playSandboxReply() {
+    if (!sandbox?.replyMove) return;
+
+    const game = new Chess(sandbox.fen);
+    const moved = safeMove(game, {
+      from: sandbox.replyMove.slice(0, 2),
+      to: sandbox.replyMove.slice(2, 4),
+      promotion: sandbox.replyMove.slice(4, 5) || 'q',
+    });
+
+    if (!moved) return;
+
+    const fen = game.fen();
+    setSandbox({
+      fen,
+      originIndex: sandbox.originIndex,
+      status: `Played ${moved.san}`,
+      moves: [...sandbox.moves, moved.san],
     });
     void analyzeSandboxReply(fen);
   }
@@ -516,6 +542,7 @@ function App() {
       fen,
       originIndex: sandbox.originIndex,
       status: `Played ${moved.san}`,
+      moves: [...sandbox.moves, moved.san],
     });
     void analyzeSandboxReply(fen);
     return true;
@@ -671,10 +698,28 @@ function App() {
           <section className="board-panel" aria-label="Board">
             {sandbox ? (
               <div className="sandbox-banner">
-                <span>{sandbox.status}</span>
-                <button type="button" className="command" onClick={exitSandbox}>
-                  Back to game
-                </button>
+                <div className="sandbox-copy">
+                  <span className="sandbox-kicker">Analysis sandbox</span>
+                  <strong>{sandbox.status}</strong>
+                  <span>
+                    Diverged at move {sandbox.originIndex + 1}
+                    {sandbox.moves.length ? `: ${sandbox.moves.join(' ')}` : ''}
+                  </span>
+                </div>
+                <div className="sandbox-actions">
+                  <button
+                    type="button"
+                    className="command"
+                    onClick={playSandboxReply}
+                    disabled={!sandbox.replyMove}
+                  >
+                    <Play size={16} />
+                    Play reply
+                  </button>
+                  <button type="button" className="command" onClick={exitSandbox}>
+                    Back to game
+                  </button>
+                </div>
               </div>
             ) : null}
             <PlayerStrip
