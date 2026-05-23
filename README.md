@@ -76,7 +76,7 @@ The intended always-on review app URL is:
 https://chess.ruari.dev
 ```
 
-The Chrome extension is configured to use that URL by default. Until DNS is live, it falls back to a temporary HTTPS hostname that resolves to the VPS:
+The Chrome extension is configured to use that URL by default. If DNS is still propagating or Cloudflare returns a managed challenge to the extension's health check, it falls back to this temporary HTTPS hostname that resolves to the VPS:
 
 ```text
 https://chess.46.224.210.96.sslip.io
