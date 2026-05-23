@@ -140,6 +140,7 @@ function App() {
   const [manualOrientation, setManualOrientation] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sandbox, setSandbox] = useState<SandboxState | null>(null);
+  const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [actualArrowColor, setActualArrowColor] = useState(
     () => window.localStorage.getItem(actualArrowColorKey) ?? defaultActualArrowColor,
   );
@@ -214,49 +215,59 @@ function App() {
   }, [activeMove, actualArrowColor, bestArrowColor, reviewPhase, sandbox, sandboxReplyArrow]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
+    const styles: Record<string, CSSProperties> = {};
+
     if (sandboxReplyArrow) {
-      return {
-        [sandboxReplyArrow.startSquare]: {
-          background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
-          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
-        },
-        [sandboxReplyArrow.endSquare]: {
-          background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
-          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
-        },
-      };
-    }
-    if (!activeMove) return {};
-    const actualUci = `${activeMove.from}${activeMove.to}`;
-
-    const styles: Record<string, CSSProperties> = {
-      [activeMove.from]: {
-        background: 'linear-gradient(135deg, rgba(240,160,0,.55), rgba(240,160,0,.24))',
-        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.5)',
-      },
-      [activeMove.to]: {
-        background: 'linear-gradient(135deg, rgba(240,160,0,.66), rgba(240,160,0,.3))',
-        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.6)',
-      },
-    };
-
-    if (
-      reviewPhase !== 'before' &&
-      activeMove.bestMove.length >= 4 &&
-      activeMove.bestMove !== actualUci
-    ) {
-      styles[activeMove.bestMove.slice(0, 2)] = {
+      styles[sandboxReplyArrow.startSquare] = {
         background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
         boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
       };
-      styles[activeMove.bestMove.slice(2, 4)] = {
+      styles[sandboxReplyArrow.endSquare] = {
         background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
         boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
+      };
+    } else if (activeMove) {
+      const actualUci = `${activeMove.from}${activeMove.to}`;
+      styles[activeMove.from] = {
+        background: 'linear-gradient(135deg, rgba(240,160,0,.55), rgba(240,160,0,.24))',
+        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.5)',
+      };
+      styles[activeMove.to] = {
+        background: 'linear-gradient(135deg, rgba(240,160,0,.66), rgba(240,160,0,.3))',
+        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.6)',
+      };
+
+      if (
+        reviewPhase !== 'before' &&
+        activeMove.bestMove.length >= 4 &&
+        activeMove.bestMove !== actualUci
+      ) {
+        styles[activeMove.bestMove.slice(0, 2)] = {
+          background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
+          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
+        };
+        styles[activeMove.bestMove.slice(2, 4)] = {
+          background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
+          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
+        };
+      }
+    }
+
+    if (selectedSquare) {
+      const existing = styles[selectedSquare];
+      styles[selectedSquare] = {
+        ...existing,
+        background: existing?.background ?? 'rgba(255,253,245,.22)',
+        boxShadow: [
+          existing?.boxShadow,
+          'inset 0 0 0 4px rgba(255, 253, 245, 0.95)',
+          'inset 0 0 0 7px rgba(23, 34, 29, 0.88)',
+        ].filter(Boolean).join(', '),
       };
     }
 
     return styles;
-  }, [activeMove, reviewPhase, sandboxReplyArrow]);
+  }, [activeMove, reviewPhase, sandboxReplyArrow, selectedSquare]);
 
   const runReview = useCallback(async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
     abortRef.current?.abort();
@@ -270,6 +281,7 @@ function App() {
       setStatus('Parsing PGN');
       setActiveIndex(0);
       setSandbox(null);
+      setSelectedSquare(null);
       setManualOrientation(false);
 
       let currentPgn = pgnOverride ?? pgn;
@@ -428,6 +440,7 @@ function App() {
     if (!summary?.moves.length) return;
     setIsPlaying(false);
     setSandbox(null);
+    setSelectedSquare(null);
     setReviewPhase('before');
     setActiveIndex((current) =>
       Math.max(0, Math.min(summary.moves.length - 1, current + delta)),
@@ -438,6 +451,7 @@ function App() {
     if (!summary?.moves.length) return;
     setIsPlaying(false);
     setSandbox(null);
+    setSelectedSquare(null);
     setReviewPhase('before');
     setActiveIndex(Math.max(0, Math.min(summary.moves.length - 1, index)));
   }
@@ -487,6 +501,7 @@ function App() {
 
     const fen = game.fen();
     setIsPlaying(false);
+    setSelectedSquare(null);
     setReviewPhase('recommendation');
     setSandbox({
       fen,
@@ -510,6 +525,7 @@ function App() {
     if (!moved) return;
 
     const fen = game.fen();
+    setSelectedSquare(null);
     setSandbox({
       fen,
       originIndex: sandbox.originIndex,
@@ -526,9 +542,9 @@ function App() {
     sourceSquare: string;
     targetSquare: string | null;
   }) {
-    if (!sandbox || !targetSquare) return false;
+    if (!targetSquare || !boardFen) return false;
 
-    const game = new Chess(sandbox.fen);
+    const game = new Chess(sandbox?.fen ?? boardFen);
     const moved = safeMove(game, {
       from: sourceSquare,
       to: targetSquare,
@@ -538,11 +554,14 @@ function App() {
     if (!moved) return false;
 
     const fen = game.fen();
+    setIsPlaying(false);
+    setReviewPhase('recommendation');
+    setSelectedSquare(null);
     setSandbox({
       fen,
-      originIndex: sandbox.originIndex,
+      originIndex: sandbox?.originIndex ?? activeIndex,
       status: `Played ${moved.san}`,
-      moves: [...sandbox.moves, moved.san],
+      moves: [...(sandbox?.moves ?? []), moved.san],
     });
     void analyzeSandboxReply(fen);
     return true;
@@ -550,8 +569,13 @@ function App() {
 
   function exitSandbox() {
     setSandbox(null);
+    setSelectedSquare(null);
     setReviewPhase('recommendation');
     setActiveIndex(sandbox?.originIndex ?? activeIndex);
+  }
+
+  function selectSquare(square: string | null) {
+    setSelectedSquare(square);
   }
 
   return (
@@ -735,13 +759,15 @@ function App() {
                   id: 'review-board',
                   position: boardFen,
                   boardOrientation: orientation,
-                  allowDragging: Boolean(sandbox),
+                  allowDragging: Boolean(boardFen && !isAnalyzing),
                   allowDrawingArrows: false,
                   showAnimations: true,
                   arrows,
                   arrowOptions,
                   squareStyles,
                   onPieceDrop: dropSandboxPiece,
+                  onPieceClick: ({ square }) => selectSquare(square),
+                  onSquareClick: ({ square }) => selectSquare(square),
                   boardStyle: {
                     borderRadius: '8px',
                     boxShadow: '0 20px 60px rgba(17, 24, 39, 0.24)',
