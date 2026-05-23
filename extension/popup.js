@@ -1,4 +1,5 @@
 const defaultReviewUrl = 'https://chess.ruari.dev';
+const fallbackReviewUrl = 'http://46.224.210.96';
 const reviewUrlInput = document.querySelector('#review-url');
 const usernameInput = document.querySelector('#username');
 const reviewButton = document.querySelector('#review-button');
@@ -26,19 +27,25 @@ async function init() {
   });
 
   openAppButton.addEventListener('click', () => {
-    const reviewUrl = normalizeReviewUrl(reviewUrlInput.value);
-    void chrome.storage.sync.set({ reviewUrl });
-    void chrome.tabs.create({ url: reviewUrl });
+    void openApp();
   });
+}
+
+async function openApp() {
+  const storedReviewUrl = normalizeReviewUrl(reviewUrlInput.value);
+  await chrome.storage.sync.set({ reviewUrl: storedReviewUrl });
+  const reviewUrl = await resolveReviewUrl(storedReviewUrl);
+  void chrome.tabs.create({ url: reviewUrl });
 }
 
 async function openReview() {
   setBusy(true, 'Reading the current Chess.com game...');
 
   try {
-    const reviewUrl = normalizeReviewUrl(reviewUrlInput.value);
+    const storedReviewUrl = normalizeReviewUrl(reviewUrlInput.value);
     const chessComUsername = normalizeUsername(usernameInput.value);
-    await chrome.storage.sync.set({ reviewUrl, chessComUsername });
+    await chrome.storage.sync.set({ reviewUrl: storedReviewUrl, chessComUsername });
+    const reviewUrl = await resolveReviewUrl(storedReviewUrl);
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id || !tab.url) {
@@ -109,6 +116,26 @@ async function showDiagnostics(tabId, existingDiagnostics) {
 function normalizeReviewUrl(value) {
   const trimmed = value.trim() || defaultReviewUrl;
   return trimmed.replace(/\/+$/, '');
+}
+
+async function resolveReviewUrl(value) {
+  const reviewUrl = normalizeReviewUrl(value);
+  if (reviewUrl !== defaultReviewUrl) return reviewUrl;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 1500);
+    const response = await fetch(defaultReviewUrl, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeoutId));
+    if (response.ok) return defaultReviewUrl;
+  } catch {
+    return fallbackReviewUrl;
+  }
+
+  return fallbackReviewUrl;
 }
 
 function normalizeUsername(value) {

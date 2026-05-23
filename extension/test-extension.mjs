@@ -6,6 +6,7 @@ await testContentScriptMetadataUsernames();
 await testContentScriptCompletionMetadata();
 await testFloatingButtonOnlyOnGamePages();
 await testBackgroundArchiveMatch();
+await testDefaultReviewUrlFallback();
 
 console.log('extension behavior tests ok');
 
@@ -147,6 +148,60 @@ async function testBackgroundArchiveMatch() {
   );
   assert(importedPayload.extractionMethod, 'review import should include extraction method');
   assert(importedPayload.completionState === 'complete', 'review import should include completion state');
+}
+
+async function testDefaultReviewUrlFallback() {
+  const code = readFileSync('extension/background.js', 'utf8');
+  let listener;
+  let createdUrl = '';
+
+  const context = {
+    console,
+    TextEncoder,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
+    fetch: async () => {
+      throw new Error('DNS unavailable');
+    },
+    chrome: {
+      runtime: { onMessage: { addListener(fn) { listener = fn; } } },
+      storage: {
+        sync: {
+          get: async (defaults) => defaults,
+        },
+      },
+      tabs: {
+        create: async ({ url }) => {
+          createdUrl = url;
+        },
+      },
+    },
+  };
+
+  vm.runInNewContext(code, context);
+
+  const openResponse = await sendBackgroundMessage(
+    listener,
+    {
+      type: 'CF_OPEN_REVIEW',
+      payload: {
+        completionState: 'complete',
+        extractionMethod: 'test',
+        pgn: '[Event "Live Chess"]\n\n1. e4 e5 *',
+        source: 'https://www.chess.com/game/live/123456789',
+        sourceTitle: 'Chess.com game',
+      },
+    },
+    { tab: { url: 'https://www.chess.com/game/live/123456789' } },
+  );
+
+  assert(openResponse?.ok, 'background should open review URL when default domain is unavailable');
+  assert(
+    createdUrl.startsWith('http://46.224.210.96/#import='),
+    'default review URL should fall back to VPS IP when chess.ruari.dev is unavailable',
+  );
 }
 
 async function testContentScriptMetadataUsernames() {

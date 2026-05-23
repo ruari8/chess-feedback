@@ -1,4 +1,5 @@
 const defaultReviewUrl = 'https://chess.ruari.dev';
+const fallbackReviewUrl = 'http://46.224.210.96';
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'CF_FIND_PUBLIC_PGN') {
@@ -34,7 +35,7 @@ async function openReview(payload, sourceUrl) {
   }
 
   const stored = await chrome.storage.sync.get({ reviewUrl: defaultReviewUrl });
-  const reviewUrl = normalizeReviewUrl(stored.reviewUrl);
+  const reviewUrl = await resolveReviewUrl(stored.reviewUrl);
   const importPayload = {
     completionState: payload.completionState,
     extractionMethod: payload.extractionMethod,
@@ -150,6 +151,26 @@ function archiveMonths(date) {
 function normalizeReviewUrl(value) {
   const trimmed = String(value || defaultReviewUrl).trim() || defaultReviewUrl;
   return trimmed.replace(/\/+$/, '');
+}
+
+async function resolveReviewUrl(value) {
+  const reviewUrl = normalizeReviewUrl(value);
+  if (reviewUrl !== defaultReviewUrl) return reviewUrl;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 1500);
+    const response = await fetch(defaultReviewUrl, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeoutId));
+    if (response.ok) return defaultReviewUrl;
+  } catch {
+    return fallbackReviewUrl;
+  }
+
+  return fallbackReviewUrl;
 }
 
 function normalizeUsername(value) {

@@ -76,7 +76,13 @@ The intended always-on review app URL is:
 https://chess.ruari.dev
 ```
 
-The Chrome extension is configured to use that URL by default. Once the app is deployed and DNS is live, the normal flow is: finish a Chess.com game, click **Review locally**, and the deployed review app opens with the game imported.
+The Chrome extension is configured to use that URL by default. Until DNS is live, it falls back to the VPS public IP:
+
+```text
+http://46.224.210.96
+```
+
+The normal flow is: finish a Chess.com game, click **Review locally**, and the deployed review app opens with the game imported.
 
 ## VPS Docker Deploy
 

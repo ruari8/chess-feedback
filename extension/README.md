@@ -19,7 +19,7 @@ This extension sends the current Chess.com game to the Chess Feedback review app
 2. Finish a game on Chess.com.
 3. Click **Review locally** on the Chess.com page, or use the extension popup.
 
-The popup has a **Review app URL** field. It defaults to `https://chess.ruari.dev`. Use `http://127.0.0.1:5173` only for local development.
+The popup has a **Review app URL** field. It defaults to `https://chess.ruari.dev` and falls back to `http://46.224.210.96` while DNS is not live. Use `http://127.0.0.1:5173` only for local development.
 
 The **Chess.com username** field is optional. The extension first tries to infer usernames from the game page; the saved username is only a backup for public archive lookup.
 
