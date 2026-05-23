@@ -27,7 +27,6 @@ import {
   parsePgn,
   scoreLabel,
   summarizeReview,
-  uciToSan,
   type EngineAnalysis,
   type MoveClassification,
   type ParsedGame,
@@ -362,19 +361,24 @@ function App() {
 
         <div className="workspace-grid">
           <aside className="input-panel" aria-label="PGN input">
-            <div className="panel-header">
-              <ClipboardPaste size={18} />
-              <span>PGN</span>
-            </div>
-            <textarea
-              value={pgn}
-              onChange={(event) => {
-                setPgn(event.target.value);
-                setSourceInfo(null);
-              }}
-              spellCheck={false}
-              aria-label="PGN or Chess.com URL"
-            />
+            <details className="pgn-drawer">
+              <summary>
+                <span className="panel-header">
+                  <ClipboardPaste size={18} />
+                  <span>PGN source</span>
+                </span>
+                <ChevronRight size={17} />
+              </summary>
+              <textarea
+                value={pgn}
+                onChange={(event) => {
+                  setPgn(event.target.value);
+                  setSourceInfo(null);
+                }}
+                spellCheck={false}
+                aria-label="PGN or Chess.com URL"
+              />
+            </details>
             <div className="url-import-row">
               <label htmlFor="chesscom-username">Chess.com user</label>
               <input
@@ -687,7 +691,7 @@ function MoveDetail({
           </h2>
         </div>
         <div className="eval-stack">
-          <span>{scoreLabel(move.evalBefore)}</span>
+          <span>Eval</span>
           <strong>{scoreLabel(move.evalAfter)}</strong>
         </div>
       </div>
@@ -695,30 +699,12 @@ function MoveDetail({
       <div className="review-actions">
         <div className="best-callout">
           <Target size={17} />
-          {bestIsPlayed ? 'Best move' : `Best: ${move.bestMoveSan}`}
+          {bestIsPlayed ? 'Engine liked this move' : `Try ${move.bestMoveSan}`}
         </div>
         <button type="button" className="command primary" onClick={onNext} disabled={!canGoNext}>
           <ChevronRight size={18} />
           Next
         </button>
-      </div>
-      <div className="detail-grid">
-        <div>
-          <span>Best</span>
-          <strong>{move.bestMoveSan}</strong>
-        </div>
-        <div>
-          <span>Loss</span>
-          <strong>{(move.loss / 100).toFixed(1)}</strong>
-        </div>
-        <div>
-          <span>Depth</span>
-          <strong>{move.depth || '-'}</strong>
-        </div>
-      </div>
-      <div className="line-box">
-        <span>Line</span>
-        <strong>{formatPv(move.before, move.pv)}</strong>
       </div>
     </section>
   );
@@ -900,15 +886,6 @@ function pairMoves(moves: ReviewMove[]) {
   });
 
   return pairs;
-}
-
-function formatPv(fen: string, pv: string[]): string {
-  if (pv.length === 0) return 'n/a';
-  const moves = pv.slice(0, 5).map((uci, index) => {
-    if (index === 0) return uciToSan(fen, uci);
-    return uci;
-  });
-  return moves.join(' ');
 }
 
 export default App;
