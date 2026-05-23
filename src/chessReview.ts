@@ -95,8 +95,9 @@ export function classifyMove(params: {
   before: EngineAnalysis;
   after: EngineAnalysis;
   clockAfter?: string;
+  bookMove?: boolean;
 }): ReviewMove {
-  const { ply, move, before, after, clockAfter } = params;
+  const { ply, move, before, after, clockAfter, bookMove = false } = params;
   const evalBefore = scoreToWhiteCp(before.score, sideToMove(before.fen));
   const evalAfter = scoreToWhiteCp(after.score, sideToMove(after.fen));
   const loss = calculateLoss(move.color, evalBefore, evalAfter);
@@ -109,6 +110,7 @@ export function classifyMove(params: {
     move,
     evalBefore,
     evalAfter,
+    bookMove,
   });
 
   return {
@@ -160,6 +162,10 @@ export function summarizeReview(
     eco: parsed.headers.ECO,
     timeControl: parsed.headers.TimeControl,
   };
+}
+
+export function isKnownBookMove(sequence: string[]): boolean {
+  return knownBookLines.has(sequence.join(' '));
 }
 
 export function scoreLabel(cp: number | null): string {
@@ -247,17 +253,26 @@ function chooseClassification(params: {
   move: Move;
   evalBefore: number | null;
   evalAfter: number | null;
+  bookMove: boolean;
 }): MoveClassification {
-  const { actualUci, bestMove, loss, evalBefore, evalAfter } = params;
+  const { actualUci, bestMove, loss, evalBefore, evalAfter, bookMove } = params;
   const isBestMove = bestMove && actualUci === bestMove;
-  const isCapture = params.move.flags.includes('c') || params.move.flags.includes('e');
 
-  if (isBestMove && isCapture && loss <= 8) return 'brilliant';
+  if (bookMove) return 'book';
   if (isBestMove || loss <= 8) return 'best';
   if (evalBefore !== null && Math.abs(evalBefore) > 90000 && Math.abs(evalAfter ?? 0) < 90000) {
     return 'missed mate';
   }
-  if (loss <= 25) return 'great';
+
+  if (params.move.before === new Chess().fen() && loss <= 180) {
+    return 'book';
+  }
+
+  if (Number(params.move.before.split(' ')[5] ?? 1) <= 4 && loss <= 180) return 'good';
+  if (loss <= 18 && evalBefore !== null && evalAfter !== null && Math.abs(evalAfter - evalBefore) >= 90) {
+    return 'great';
+  }
+  if (loss <= 25) return 'excellent';
   if (loss <= 45) return 'excellent';
   if (loss <= 85) return 'good';
   if (loss <= 150) return 'inaccuracy';
@@ -328,3 +343,38 @@ function makeEmptyCounts(): Record<MoveClassification, number> {
     'missed mate': 0,
   };
 }
+
+const knownBookLines = new Set<string>([
+  'e2e4',
+  'd2d4',
+  'c2c4',
+  'g1f3',
+  'e2e4 e7e5',
+  'e2e4 c7c5',
+  'e2e4 e7e6',
+  'e2e4 c7c6',
+  'e2e4 d7d6',
+  'e2e4 g8f6',
+  'd2d4 d7d5',
+  'd2d4 g8f6',
+  'c2c4 e7e5',
+  'c2c4 g8f6',
+  'g1f3 d7d5',
+  'g1f3 g8f6',
+  'e2e4 e7e5 g1f3',
+  'e2e4 c7c5 g1f3',
+  'e2e4 c7c6 g1f3',
+  'e2e4 e7e6 d2d4',
+  'e2e4 c7c6 d2d4',
+  'e2e4 e7e5 g1f3 b8c6',
+  'e2e4 e7e5 g1f3 g8f6',
+  'd2d4 d7d5 c2c4',
+  'd2d4 g8f6 c2c4',
+  'd2d4 g8f6 c2c4 e7e6',
+  'd2d4 g8f6 c2c4 g7g6',
+  'e2e4 e7e5 g1f3 b8c6 f1c4',
+  'e2e4 e7e5 g1f3 b8c6 f1b5',
+  'e2e4 c7c5 g1f3 d7d6',
+  'e2e4 c7c5 g1f3 b8c6',
+  'e2e4 c7c5 g1f3 e7e6',
+]);

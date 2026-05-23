@@ -22,6 +22,8 @@ import {
 import './App.css';
 import {
   classifyMove,
+  isKnownBookMove,
+  moveToUci,
   parsePgn,
   scoreLabel,
   summarizeReview,
@@ -104,6 +106,7 @@ function App() {
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [reviewPhase, setReviewPhase] = useState<'before' | 'played' | 'recommendation'>('recommendation');
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [status, setStatus] = useState('Ready');
   const [progress, setProgress] = useState(0);
@@ -114,20 +117,25 @@ function App() {
   const autoStartedRef = useRef(false);
 
   const activeMove = summary?.moves[activeIndex] ?? null;
-  const boardFen = activeMove?.before ?? parsedGame?.startingFen ?? undefined;
+  const boardFen =
+    activeMove && reviewPhase === 'played'
+      ? activeMove.after
+      : activeMove?.before ?? parsedGame?.startingFen ?? undefined;
   const movePairs = useMemo(() => pairMoves(summary?.moves ?? []), [summary]);
   const reviewTitle = summary
     ? `${summary.white} vs ${summary.black}`
     : 'Local Chess Review';
 
   const arrows = useMemo<Arrow[]>(() => {
-    if (!activeMove) return [];
+    if (!activeMove || reviewPhase === 'before') return [];
     const actualUci = `${activeMove.from}${activeMove.to}`;
     const moveArrow: Arrow = {
       startSquare: activeMove.from,
       endSquare: activeMove.to,
       color: activeMove.bestMove === actualUci ? 'rgba(42, 143, 93, 0.76)' : 'rgba(246, 168, 57, 0.72)',
     };
+    if (reviewPhase === 'played') return [moveArrow];
+
     const bestArrow =
       activeMove.bestMove.length >= 4 && activeMove.bestMove !== actualUci
         ? {
@@ -137,7 +145,7 @@ function App() {
           }
         : null;
     return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
-  }, [activeMove]);
+  }, [activeMove, reviewPhase]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
     if (!activeMove) return {};
@@ -152,7 +160,11 @@ function App() {
       },
     };
 
-    if (activeMove.bestMove.length >= 4 && activeMove.bestMove !== actualUci) {
+    if (
+      reviewPhase === 'recommendation' &&
+      activeMove.bestMove.length >= 4 &&
+      activeMove.bestMove !== actualUci
+    ) {
       styles[activeMove.bestMove.slice(0, 2)] = {
         background: 'linear-gradient(135deg, rgba(42,143,93,.38), rgba(42,143,93,.16))',
       };
@@ -162,7 +174,7 @@ function App() {
     }
 
     return styles;
-  }, [activeMove]);
+  }, [activeMove, reviewPhase]);
 
   const runReview = useCallback(async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
     abortRef.current?.abort();
@@ -225,9 +237,11 @@ function App() {
           before,
           after,
           clockAfter: parsed.moveClocks[index],
+          bookMove: isKnownBookMove(parsed.moves.slice(0, index + 1).map(moveToUci)),
         }));
 
         setProgress(Math.round(((index + 1) / total) * 100));
+        setReviewPhase('before');
         setActiveIndex(index);
         setSummary(summarizeReview(parsed, [...reviewed]));
       }
@@ -269,12 +283,25 @@ function App() {
           return current;
         }
 
+        setReviewPhase('before');
         return current + 1;
       });
     }, 850);
 
     return () => window.clearInterval(intervalId);
   }, [isPlaying, summary]);
+
+  useEffect(() => {
+    if (!activeMove) return;
+
+    const playedTimer = window.setTimeout(() => setReviewPhase('played'), 80);
+    const recommendationTimer = window.setTimeout(() => setReviewPhase('recommendation'), 740);
+
+    return () => {
+      window.clearTimeout(playedTimer);
+      window.clearTimeout(recommendationTimer);
+    };
+  }, [activeMove]);
 
   function updateChessComUsername(value: string) {
     setChessComUsername(value);
@@ -288,6 +315,7 @@ function App() {
   function step(delta: number) {
     if (!summary?.moves.length) return;
     setIsPlaying(false);
+    setReviewPhase('before');
     setActiveIndex((current) =>
       Math.max(0, Math.min(summary.moves.length - 1, current + delta)),
     );
@@ -296,6 +324,7 @@ function App() {
   function jumpTo(index: number) {
     if (!summary?.moves.length) return;
     setIsPlaying(false);
+    setReviewPhase('before');
     setActiveIndex(Math.max(0, Math.min(summary.moves.length - 1, index)));
   }
 
@@ -406,7 +435,7 @@ function App() {
             />
             <div className="board-wrap">
               <Chessboard
-                key={`${activeIndex}-${boardFen ?? 'start'}`}
+                key={`${activeIndex}-${activeMove?.ply ?? 'start'}`}
                 options={{
                   id: 'review-board',
                   position: boardFen,
@@ -499,6 +528,7 @@ function App() {
               moves={summary?.moves ?? []}
               activeIndex={activeIndex}
               onSelect={(index) => {
+                setReviewPhase('before');
                 setActiveIndex(index);
                 setIsPlaying(false);
               }}
@@ -507,6 +537,7 @@ function App() {
               movePairs={movePairs}
               activeIndex={activeIndex}
               onSelect={(index) => {
+                setReviewPhase('before');
                 setActiveIndex(index);
                 setIsPlaying(false);
               }}
@@ -542,7 +573,7 @@ function PlayerStrip({
           {name ?? (side === 'white' ? 'White' : 'Black')}
           {elo ? <span>({elo})</span> : null}
         </strong>
-        <small>{side === 'white' ? 'White to move' : 'Black to move'}</small>
+          <small>{side === 'white' ? 'White to move' : 'Black to move'}</small>
       </div>
       <div className="clock-pill">{clock}</div>
     </div>
