@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Chess Feedback",
+  "version": "0.1.0",
+  "description": "Send the current Chess.com game to your personal review app.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Review this chess game"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "host_permissions": ["https://www.chess.com/*", "https://chess.com/*", "https://api.chess.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.chess.com/*", "https://chess.com/*"],
+      "js": ["content-script.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

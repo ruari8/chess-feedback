@@ -1,0 +1,18 @@
+version: 1
+
+app:
+  name: chess-feedback
+  type: static
+  port: 3002
+
+runtime:
+  type: node
+  install: npm ci
+  build: npm run build
+
+env:
+  set:
+    NODE_ENV: production
+
+deploy:
+  post: []

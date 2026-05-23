@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chess Feedback</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span>Chess Feedback</span>
+        <strong>Review current game</strong>
+      </header>
+
+      <label for="review-url">Review app URL</label>
+      <input id="review-url" type="url" spellcheck="false" />
+
+      <label for="username">Chess.com username</label>
+      <input id="username" type="text" spellcheck="false" placeholder="optional fallback" />
+
+      <button id="review-button" type="button">Open review</button>
+      <button id="open-app-button" type="button" class="secondary">Open app only</button>
+
+      <p id="status" role="status">Open a completed Chess.com game, then click Open review.</p>
+      <textarea id="debug-output" readonly hidden></textarea>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

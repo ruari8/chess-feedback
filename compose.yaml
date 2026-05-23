@@ -1,0 +1,7 @@
+services:
+  chess-feedback:
+    build: .
+    container_name: chess-feedback
+    restart: unless-stopped
+    ports:
+      - "8080:80"

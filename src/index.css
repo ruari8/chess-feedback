@@ -1,0 +1,42 @@
+:root {
+  --ink: #17221d;
+  --text: #4d594f;
+  --muted: #748074;
+  --surface: #fffdf5;
+  --surface-strong: #f3f6ed;
+  --field: #eef2e7;
+  --line: #d8dfd0;
+  --button: #f8faf3;
+  --green: #1e845e;
+  --blue: #365b8a;
+  --red: #9f3434;
+  --display: Charter, 'Iowan Old Style', Georgia, serif;
+  --body: Avenir Next, ui-sans-serif, system-ui, sans-serif;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  color: var(--text);
+  background: #dfe6db;
+  font-family: var(--body);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: #dfe6db;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100svh;
+  margin: 0;
+}
+
+#root {
+  min-height: 100svh;
+}
