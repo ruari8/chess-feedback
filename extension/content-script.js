@@ -39,6 +39,17 @@
       };
     }
 
+    const publicPgn = await findPublicPgn(metadata);
+    if (publicPgn?.ok && publicPgn.pgn) {
+      return {
+        ok: true,
+        method: publicPgn.method ?? 'Chess.com public archive',
+        pgn: publicPgn.pgn,
+        moveCount: countMoveTokens(publicPgn.pgn),
+        metadata: metadataWithPgnResult(metadata, publicPgn.pgn),
+      };
+    }
+
     const moveText = extractMoveText();
     const moves = parseSanTokens(moveText);
     if (moves.length >= 2) {
@@ -48,17 +59,6 @@
         pgn: buildPgn(moves),
         moveCount: moves.length,
         metadata,
-      };
-    }
-
-    const publicPgn = await findPublicPgn(metadata);
-    if (publicPgn?.ok && publicPgn.pgn) {
-      return {
-        ok: true,
-        method: publicPgn.method ?? 'Chess.com public archive',
-        pgn: publicPgn.pgn,
-        moveCount: countMoveTokens(publicPgn.pgn),
-        metadata: metadataWithPgnResult(metadata, publicPgn.pgn),
       };
     }
 

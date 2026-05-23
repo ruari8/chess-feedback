@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 await testContentScriptVisibleMoveFallback();
+await testContentScriptPrefersPublicArchive();
 await testContentScriptMetadataUsernames();
 await testContentScriptCompletionMetadata();
 await testFloatingButtonOnlyOnGamePages();
@@ -65,6 +66,68 @@ async function testContentScriptVisibleMoveFallback() {
     response.pgn.includes('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6'),
     'visible moves should be converted to PGN',
   );
+}
+
+async function testContentScriptPrefersPublicArchive() {
+  const code = readFileSync('extension/content-script.js', 'utf8');
+  let listener;
+  const fakeButton = {
+    style: { cssText: '' },
+    addEventListener() {},
+    disabled: false,
+    textContent: '',
+  };
+
+  const context = {
+    console,
+    TextEncoder,
+    btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
+    addEventListener() {},
+    queueMicrotask,
+    setInterval() {},
+    setTimeout,
+    location: {
+      href: 'https://www.chess.com/game/169131353648',
+      pathname: '/game/169131353648',
+    },
+    history: {
+      pushState() {},
+      replaceState() {},
+    },
+    window: null,
+    document: {
+      title: 'Chess.com game',
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => fakeButton,
+      documentElement: { append() {} },
+      body: { innerText: '1. e4 e5 2. f3 f6 3. xe5 d6' },
+    },
+    chrome: {
+      runtime: {
+        onMessage: { addListener(fn) { listener = fn; } },
+        sendMessage: async (message) => {
+          if (message.type === 'CF_FIND_PUBLIC_PGN') {
+            return {
+              ok: true,
+              method: 'Chess.com public archive ruari8 2026/05',
+              pgn: '[Event "Live Chess"]\n[Link "https://www.chess.com/game/live/169131353648"]\n\n1. e4 e5 2. Nf3 Nf6 3. Nxe5 d6 *',
+            };
+          }
+          return { ok: true };
+        },
+      },
+    },
+  };
+
+  context.window = context;
+  vm.runInNewContext(code, context);
+
+  const response = await sendContentMessage(listener, { type: 'CF_EXTRACT_GAME' });
+
+  assert(response?.ok, 'content script should extract public archive PGN');
+  assert(response.method.includes('public archive'), 'public archive should be preferred over visible move text');
+  assert(response.pgn.includes('Nxe5'), 'archive PGN should preserve piece letters from Chess.com');
 }
 
 async function testBackgroundArchiveMatch() {
