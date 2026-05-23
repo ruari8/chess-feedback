@@ -44,12 +44,14 @@ export type ReviewMove = {
   note: string;
   depth: number;
   pv: string[];
+  clockAfter?: string;
 };
 
 export type ParsedGame = {
   headers: Record<string, string>;
   moves: Move[];
   startingFen: string;
+  moveClocks: string[];
 };
 
 export type ReviewSummary = {
@@ -60,6 +62,11 @@ export type ReviewSummary = {
   result: string;
   white: string;
   black: string;
+  whiteElo?: string;
+  blackElo?: string;
+  opening?: string;
+  eco?: string;
+  timeControl?: string;
 };
 
 export function parsePgn(pgn: string): ParsedGame {
@@ -78,6 +85,7 @@ export function parsePgn(pgn: string): ParsedGame {
     headers,
     moves,
     startingFen: setupFen ?? new Chess().fen(),
+    moveClocks: extractClockComments(pgn),
   };
 }
 
@@ -86,8 +94,9 @@ export function classifyMove(params: {
   move: Move;
   before: EngineAnalysis;
   after: EngineAnalysis;
+  clockAfter?: string;
 }): ReviewMove {
-  const { ply, move, before, after } = params;
+  const { ply, move, before, after, clockAfter } = params;
   const evalBefore = scoreToWhiteCp(before.score, sideToMove(before.fen));
   const evalAfter = scoreToWhiteCp(after.score, sideToMove(after.fen));
   const loss = calculateLoss(move.color, evalBefore, evalAfter);
@@ -121,6 +130,7 @@ export function classifyMove(params: {
     note: feedbackFor(classification, move, bestMoveSan, loss),
     depth: Math.max(before.depth, after.depth),
     pv: before.pv,
+    clockAfter,
   };
 }
 
@@ -144,6 +154,11 @@ export function summarizeReview(
     result: parsed.headers.Result ?? '*',
     white: parsed.headers.White ?? 'White',
     black: parsed.headers.Black ?? 'Black',
+    whiteElo: parsed.headers.WhiteElo,
+    blackElo: parsed.headers.BlackElo,
+    opening: openingName(parsed.headers),
+    eco: parsed.headers.ECO,
+    timeControl: parsed.headers.TimeControl,
   };
 }
 
@@ -181,6 +196,23 @@ function cleanHeaders(headers: Record<string, string | null>): Record<string, st
       return typeof value === 'string' && value.length > 0 && value !== '?';
     }),
   );
+}
+
+function extractClockComments(pgn: string): string[] {
+  return Array.from(pgn.matchAll(/\{\s*\[%clk\s+([^\]\s]+)\]\s*\}/g)).map((match) => match[1]);
+}
+
+function openingName(headers: Record<string, string>): string | undefined {
+  if (headers.Opening) return headers.Opening;
+  const ecoUrl = headers.ECOUrl;
+  if (!ecoUrl) return undefined;
+
+  try {
+    const slug = decodeURIComponent(ecoUrl.split('/').filter(Boolean).at(-1) ?? '');
+    return slug.replace(/-/g, ' ').replace(/\s+/g, ' ').trim() || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function sideToMove(fen: string): 'w' | 'b' {

@@ -219,7 +219,13 @@ function App() {
 
         const before = await analyzeFen(move.before);
         const after = await analyzeFen(move.after);
-        reviewed.push(classifyMove({ ply: index + 1, move, before, after }));
+        reviewed.push(classifyMove({
+          ply: index + 1,
+          move,
+          before,
+          after,
+          clockAfter: parsed.moveClocks[index],
+        }));
 
         setProgress(Math.round(((index + 1) / total) * 100));
         setActiveIndex(index);
@@ -393,6 +399,11 @@ function App() {
           </aside>
 
           <section className="board-panel" aria-label="Board">
+            <PlayerStrip
+              side="black"
+              summary={summary}
+              activeIndex={activeIndex}
+            />
             <div className="board-wrap">
               <Chessboard
                 key={`${activeIndex}-${boardFen ?? 'start'}`}
@@ -416,6 +427,11 @@ function App() {
                 }}
               />
             </div>
+            <PlayerStrip
+              side="white"
+              summary={summary}
+              activeIndex={activeIndex}
+            />
             <div className="board-controls" aria-label="Position controls">
               <button
                 type="button"
@@ -472,6 +488,7 @@ function App() {
 
           <aside className="review-panel" aria-label="Review feedback">
             <SourcePanel sourceInfo={sourceInfo} />
+            <OpeningPanel summary={summary} />
             <SummaryPanel summary={summary} />
             <MoveDetail
               move={activeMove}
@@ -498,6 +515,37 @@ function App() {
         </div>
       </section>
     </main>
+  );
+}
+
+function PlayerStrip({
+  side,
+  summary,
+  activeIndex,
+}: {
+  side: 'white' | 'black';
+  summary: ReviewSummary | null;
+  activeIndex: number;
+}) {
+  const name = side === 'white' ? summary?.white : summary?.black;
+  const elo = side === 'white' ? summary?.whiteElo : summary?.blackElo;
+  const clock = summary ? clockBeforeMove(summary, side, activeIndex) : '--:--';
+  const isActive = summary?.moves[activeIndex]?.color === (side === 'white' ? 'w' : 'b');
+
+  return (
+    <div className={`player-strip ${side} ${isActive ? 'active' : ''}`}>
+      <div className="player-avatar" aria-hidden="true">
+        {side === 'white' ? '♙' : '♟'}
+      </div>
+      <div className="player-meta">
+        <strong>
+          {name ?? (side === 'white' ? 'White' : 'Black')}
+          {elo ? <span>({elo})</span> : null}
+        </strong>
+        <small>{side === 'white' ? 'White to move' : 'Black to move'}</small>
+      </div>
+      <div className="clock-pill">{clock}</div>
+    </div>
   );
 }
 
@@ -546,6 +594,29 @@ function SummaryPanel({ summary }: { summary: ReviewSummary | null }) {
         <span>Result</span>
         <strong>{summary?.result ?? '-'}</strong>
       </div>
+    </section>
+  );
+}
+
+function OpeningPanel({ summary }: { summary: ReviewSummary | null }) {
+  if (!summary?.opening && !summary?.eco && !summary?.timeControl) return null;
+
+  return (
+    <section className="opening-panel" aria-label="Game information">
+      <div>
+        <span>Opening</span>
+        <strong>{summary.opening ?? 'Unknown opening'}</strong>
+      </div>
+      <dl>
+        <div>
+          <dt>ECO</dt>
+          <dd>{summary.eco ?? '-'}</dd>
+        </div>
+        <div>
+          <dt>Time</dt>
+          <dd>{formatTimeControl(summary.timeControl)}</dd>
+        </div>
+      </dl>
     </section>
   );
 }
@@ -743,6 +814,47 @@ function clampEval(value: number | null) {
   if (value === null) return 0;
   if (Math.abs(value) > 90000) return value > 0 ? 600 : -600;
   return Math.max(-600, Math.min(600, value));
+}
+
+function clockBeforeMove(summary: ReviewSummary, side: 'white' | 'black', activeIndex: number) {
+  const activePly = summary.moves[activeIndex]?.ply ?? 1;
+  const color = side === 'white' ? 'w' : 'b';
+  const latestClock = [...summary.moves]
+    .reverse()
+    .find((move) => move.color === color && move.ply < activePly)?.clockAfter;
+
+  return formatClock(latestClock ?? initialClock(summary.timeControl));
+}
+
+function initialClock(timeControl?: string) {
+  const seconds = Number(String(timeControl ?? '').split('+')[0]);
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function formatClock(clock?: string) {
+  if (!clock) return '--:--';
+  const parts = clock.split(':').map((part) => Number(part));
+  if (parts.length === 3) {
+    const [, minutes, seconds] = parts;
+    return `${minutes}:${String(Math.floor(seconds)).padStart(2, '0')}`;
+  }
+
+  if (parts.length === 2) {
+    const [minutes, seconds] = parts;
+    return `${minutes}:${String(Math.floor(seconds)).padStart(2, '0')}`;
+  }
+
+  return clock;
+}
+
+function formatTimeControl(timeControl?: string) {
+  if (!timeControl) return '-';
+  const [base, increment] = timeControl.split('+');
+  const seconds = Number(base);
+  if (!Number.isFinite(seconds)) return timeControl;
+  const label = `${Math.floor(seconds / 60)} min`;
+  return increment ? `${label} + ${increment}s` : label;
 }
 
 function pairMoves(moves: ReviewMove[]) {
