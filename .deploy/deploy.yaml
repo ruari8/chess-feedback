@@ -7,7 +7,7 @@ app:
 
 runtime:
   type: node
-  install: npm ci
+  install: npm ci --include=dev
   build: npm run build
 
 env:
