@@ -78,6 +78,22 @@ const classificationTone: Record<MoveClassification, string> = {
   'missed mate': 'blunder',
 };
 
+const reviewArrowOptions = {
+  color: '#ffb000',
+  secondaryColor: '#a6ff3d',
+  tertiaryColor: '#ff4d4d',
+  arrowLengthReducerDenominator: 5,
+  sameTargetArrowLengthReducerDenominator: 3,
+  arrowWidthDenominator: 3.2,
+  activeArrowWidthMultiplier: 1,
+  opacity: 0.96,
+  activeOpacity: 0.96,
+  arrowStartOffset: 0.12,
+};
+
+const actualArrowColor = '#ffb000';
+const bestArrowColor = '#a6ff3d';
+
 function ClassificationIcon({ classification }: { classification: MoveClassification }) {
   if (classification === 'book') return <BookOpen size={18} />;
   if (
@@ -135,7 +151,7 @@ function App() {
         ? {
             startSquare: sandbox.replyMove.slice(0, 2),
             endSquare: sandbox.replyMove.slice(2, 4),
-            color: 'rgba(42, 143, 93, 0.78)',
+            color: bestArrowColor,
           }
         : null,
     [sandbox?.replyMove],
@@ -165,7 +181,7 @@ function App() {
     const moveArrow: Arrow = {
       startSquare: activeMove.from,
       endSquare: activeMove.to,
-      color: activeMove.bestMove === actualUci ? 'rgba(42, 143, 93, 0.76)' : 'rgba(246, 168, 57, 0.72)',
+      color: activeMove.bestMove === actualUci ? bestArrowColor : actualArrowColor,
     };
 
     const bestArrow =
@@ -173,7 +189,7 @@ function App() {
         ? {
             startSquare: activeMove.bestMove.slice(0, 2),
             endSquare: activeMove.bestMove.slice(2, 4),
-            color: 'rgba(42, 143, 93, 0.78)',
+            color: bestArrowColor,
           }
         : null;
     return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
@@ -183,10 +199,12 @@ function App() {
     if (sandboxReplyArrow) {
       return {
         [sandboxReplyArrow.startSquare]: {
-          background: 'linear-gradient(135deg, rgba(42,143,93,.38), rgba(42,143,93,.16))',
+          background: 'linear-gradient(135deg, rgba(166,255,61,.7), rgba(166,255,61,.32))',
+          boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.72)',
         },
         [sandboxReplyArrow.endSquare]: {
-          background: 'linear-gradient(135deg, rgba(42,143,93,.55), rgba(42,143,93,.2))',
+          background: 'linear-gradient(135deg, rgba(166,255,61,.82), rgba(166,255,61,.38))',
+          boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.82)',
         },
       };
     }
@@ -195,10 +213,12 @@ function App() {
 
     const styles: Record<string, CSSProperties> = {
       [activeMove.from]: {
-        background: 'linear-gradient(135deg, rgba(246,168,57,.45), rgba(246,168,57,.22))',
+        background: 'linear-gradient(135deg, rgba(255,176,0,.68), rgba(255,176,0,.32))',
+        boxShadow: 'inset 0 0 0 3px rgba(117, 67, 0, 0.58)',
       },
       [activeMove.to]: {
-        background: 'linear-gradient(135deg, rgba(246,168,57,.58), rgba(246,168,57,.26))',
+        background: 'linear-gradient(135deg, rgba(255,176,0,.82), rgba(255,176,0,.4))',
+        boxShadow: 'inset 0 0 0 3px rgba(117, 67, 0, 0.66)',
       },
     };
 
@@ -208,10 +228,12 @@ function App() {
       activeMove.bestMove !== actualUci
     ) {
       styles[activeMove.bestMove.slice(0, 2)] = {
-        background: 'linear-gradient(135deg, rgba(42,143,93,.38), rgba(42,143,93,.16))',
+        background: 'linear-gradient(135deg, rgba(166,255,61,.7), rgba(166,255,61,.32))',
+        boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.72)',
       };
       styles[activeMove.bestMove.slice(2, 4)] = {
-        background: 'linear-gradient(135deg, rgba(42,143,93,.55), rgba(42,143,93,.2))',
+        background: 'linear-gradient(135deg, rgba(166,255,61,.82), rgba(166,255,61,.38))',
+        boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.82)',
       };
     }
 
@@ -618,6 +640,7 @@ function App() {
                   allowDrawingArrows: false,
                   showAnimations: true,
                   arrows,
+                  arrowOptions: reviewArrowOptions,
                   squareStyles,
                   onPieceDrop: dropSandboxPiece,
                   boardStyle: {
