@@ -199,8 +199,8 @@ async function testDefaultReviewUrlFallback() {
 
   assert(openResponse?.ok, 'background should open review URL when default domain is unavailable');
   assert(
-    createdUrl.startsWith('http://46.224.210.96/#import='),
-    'default review URL should fall back to VPS IP when chess.ruari.dev is unavailable',
+    createdUrl.startsWith('https://chess.46.224.210.96.sslip.io/#import='),
+    'default review URL should fall back to secure VPS hostname when chess.ruari.dev is unavailable',
   );
 }
 

@@ -1,5 +1,5 @@
 const defaultReviewUrl = 'https://chess.ruari.dev';
-const fallbackReviewUrl = 'http://46.224.210.96';
+const fallbackReviewUrl = 'https://chess.46.224.210.96.sslip.io';
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'CF_FIND_PUBLIC_PGN') {

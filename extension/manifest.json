@@ -16,6 +16,7 @@
     "https://chess.com/*",
     "https://api.chess.com/*",
     "https://chess.ruari.dev/*",
+    "https://chess.46.224.210.96.sslip.io/*",
     "http://46.224.210.96/*"
   ],
   "content_scripts": [
