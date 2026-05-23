@@ -1,17 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Chessboard, type Arrow } from 'react-chessboard';
 import {
   Activity,
   BarChart3,
+  BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
   ExternalLink,
+  HelpCircle,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
   Target,
+  XCircle,
 } from 'lucide-react';
 import './App.css';
 import {
@@ -45,6 +49,26 @@ const classificationLabels: Record<MoveClassification, string> = {
   blunder: 'Blunder',
   'missed mate': 'Missed mate',
 };
+
+const classificationTone: Record<MoveClassification, string> = {
+  book: 'book',
+  best: 'best',
+  excellent: 'excellent',
+  good: 'good',
+  inaccuracy: 'inaccuracy',
+  mistake: 'mistake',
+  blunder: 'blunder',
+  'missed mate': 'blunder',
+};
+
+function ClassificationIcon({ classification }: { classification: MoveClassification }) {
+  if (classification === 'book') return <BookOpen size={18} />;
+  if (classification === 'best' || classification === 'excellent' || classification === 'good') {
+    return <CheckCircle2 size={18} />;
+  }
+  if (classification === 'inaccuracy') return <HelpCircle size={18} />;
+  return <XCircle size={18} />;
+}
 
 function App() {
   const [initialImportedGame] = useState(() => readImportedGame());
@@ -88,21 +112,45 @@ function App() {
     : 'Local Chess Review';
 
   const arrows = useMemo<Arrow[]>(() => {
-    if (!activeMove || positionMode !== 'before') return [];
+    if (!activeMove) return [];
     const moveArrow: Arrow = {
       startSquare: activeMove.from,
       endSquare: activeMove.to,
-      color: 'rgba(255, 181, 68, 0.78)',
+      color: positionMode === 'before' ? 'rgba(246, 168, 57, 0.72)' : 'rgba(34, 132, 94, 0.58)',
     };
     const bestArrow =
-      activeMove.bestMove.length >= 4
+      positionMode === 'before' && activeMove.bestMove.length >= 4 && activeMove.bestMove !== `${activeMove.from}${activeMove.to}`
         ? {
             startSquare: activeMove.bestMove.slice(0, 2),
             endSquare: activeMove.bestMove.slice(2, 4),
-            color: 'rgba(30, 132, 94, 0.75)',
+            color: 'rgba(42, 143, 93, 0.78)',
           }
         : null;
     return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
+  }, [activeMove, positionMode]);
+
+  const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
+    if (!activeMove) return {};
+
+    const styles: Record<string, React.CSSProperties> = {
+      [activeMove.from]: {
+        background: 'linear-gradient(135deg, rgba(246,168,57,.45), rgba(246,168,57,.22))',
+      },
+      [activeMove.to]: {
+        background: 'linear-gradient(135deg, rgba(246,168,57,.58), rgba(246,168,57,.26))',
+      },
+    };
+
+    if (positionMode === 'before' && activeMove.bestMove.length >= 4) {
+      styles[activeMove.bestMove.slice(0, 2)] = {
+        background: 'linear-gradient(135deg, rgba(42,143,93,.38), rgba(42,143,93,.16))',
+      };
+      styles[activeMove.bestMove.slice(2, 4)] = {
+        background: 'linear-gradient(135deg, rgba(42,143,93,.55), rgba(42,143,93,.2))',
+      };
+    }
+
+    return styles;
   }, [activeMove, positionMode]);
 
   const runReview = useCallback(async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
@@ -312,13 +360,16 @@ function App() {
           <section className="board-panel" aria-label="Board">
             <div className="board-wrap">
               <Chessboard
+                key={`${activeIndex}-${positionMode}-${boardFen ?? 'start'}`}
                 options={{
                   id: 'review-board',
                   position: boardFen,
                   boardOrientation: orientation,
                   allowDragging: false,
+                  allowDrawingArrows: false,
                   showAnimations: true,
                   arrows,
+                  squareStyles,
                   boardStyle: {
                     borderRadius: '8px',
                     boxShadow: '0 20px 60px rgba(17, 24, 39, 0.24)',
@@ -373,11 +424,27 @@ function App() {
           <aside className="review-panel" aria-label="Review feedback">
             <SourcePanel sourceInfo={sourceInfo} />
             <SummaryPanel summary={summary} />
-            <MoveDetail move={activeMove} />
+            <MoveDetail
+              move={activeMove}
+              canGoNext={Boolean(summary?.moves.length && activeIndex < summary.moves.length - 1)}
+              onShowBest={() => setPositionMode('before')}
+              onNext={() => step(1)}
+            />
+            <EvalGraph
+              moves={summary?.moves ?? []}
+              activeIndex={activeIndex}
+              onSelect={(index) => {
+                setActiveIndex(index);
+                setPositionMode('after');
+              }}
+            />
             <MoveList
               movePairs={movePairs}
               activeIndex={activeIndex}
-              onSelect={setActiveIndex}
+              onSelect={(index) => {
+                setActiveIndex(index);
+                setPositionMode('after');
+              }}
             />
           </aside>
         </div>
@@ -435,7 +502,17 @@ function SummaryPanel({ summary }: { summary: ReviewSummary | null }) {
   );
 }
 
-function MoveDetail({ move }: { move: ReviewMove | null }) {
+function MoveDetail({
+  move,
+  canGoNext,
+  onShowBest,
+  onNext,
+}: {
+  move: ReviewMove | null;
+  canGoNext: boolean;
+  onShowBest: () => void;
+  onNext: () => void;
+}) {
   if (!move) {
     return (
       <section className="move-detail empty">
@@ -445,11 +522,15 @@ function MoveDetail({ move }: { move: ReviewMove | null }) {
     );
   }
 
+  const tone = classificationTone[move.classification];
+  const bestIsPlayed = move.bestMoveSan === move.san || move.classification === 'best';
+
   return (
-    <section className="move-detail">
+    <section className={`move-detail ${tone}`}>
       <div className="detail-heading">
         <div>
-          <span className={`badge ${move.classification}`}>
+          <span className={`badge ${tone}`}>
+            <ClassificationIcon classification={move.classification} />
             {classificationLabels[move.classification]}
           </span>
           <h2>
@@ -463,6 +544,16 @@ function MoveDetail({ move }: { move: ReviewMove | null }) {
         </div>
       </div>
       <p>{move.note}</p>
+      <div className="review-actions">
+        <button type="button" className="command" onClick={onShowBest}>
+          <Target size={17} />
+          {bestIsPlayed ? 'Best move' : `Best: ${move.bestMoveSan}`}
+        </button>
+        <button type="button" className="command primary" onClick={onNext} disabled={!canGoNext}>
+          <ChevronRight size={18} />
+          Next
+        </button>
+      </div>
       <div className="detail-grid">
         <div>
           <span>Best</span>
@@ -485,6 +576,68 @@ function MoveDetail({ move }: { move: ReviewMove | null }) {
   );
 }
 
+function EvalGraph({
+  moves,
+  activeIndex,
+  onSelect,
+}: {
+  moves: ReviewMove[];
+  activeIndex: number;
+  onSelect: (index: number) => void;
+}) {
+  const width = 420;
+  const height = 118;
+  const padding = 10;
+  const values = moves.map((move) => clampEval(move.evalAfter));
+  const points = values.map((value, index) => {
+    const x = moves.length <= 1 ? padding : padding + (index / (moves.length - 1)) * (width - padding * 2);
+    const y = padding + ((600 - value) / 1200) * (height - padding * 2);
+    return { x, y, move: moves[index] };
+  });
+  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
+  const activePoint = points[activeIndex];
+
+  return (
+    <section className="eval-graph" aria-label="Evaluation graph">
+      <div className="panel-header">
+        <BarChart3 size={18} />
+        <span>Evaluation</span>
+      </div>
+      {moves.length === 0 ? (
+        <p className="muted">Graph appears as moves are analyzed</p>
+      ) : (
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Clickable engine evaluation graph">
+          <rect x="0" y="0" width={width} height={height / 2} className="graph-white" />
+          <rect x="0" y={height / 2} width={width} height={height / 2} className="graph-black" />
+          <line x1="0" y1={height / 2} x2={width} y2={height / 2} className="graph-zero" />
+          <polyline points={line} className="graph-line" />
+          {activePoint ? (
+            <line x1={activePoint.x} y1="0" x2={activePoint.x} y2={height} className="graph-active-line" />
+          ) : null}
+          {points.map((point, index) => (
+            <g
+              key={`${point.move.ply}-${point.move.san}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelect(index)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') onSelect(index);
+              }}
+            >
+              <circle
+                cx={point.x}
+                cy={point.y}
+                r={activeIndex === index ? 5.5 : 4}
+                className={`graph-dot ${classificationTone[point.move.classification]} ${activeIndex === index ? 'active' : ''}`}
+              />
+            </g>
+          ))}
+        </svg>
+      )}
+    </section>
+  );
+}
+
 function MoveList({
   movePairs,
   activeIndex,
@@ -497,7 +650,7 @@ function MoveList({
   return (
     <section className="move-list" aria-label="Move list">
       <div className="panel-header">
-        <BarChart3 size={18} />
+        <Target size={18} />
         <span>Moves</span>
       </div>
       <div className="move-table">
@@ -531,13 +684,19 @@ function MoveButton({
   return (
     <button
       type="button"
-      className={`move-chip ${move.classification} ${activeIndex === move.ply - 1 ? 'active' : ''}`}
+      className={`move-chip ${classificationTone[move.classification]} ${activeIndex === move.ply - 1 ? 'active' : ''}`}
       onClick={() => onSelect(move.ply - 1)}
     >
       <span>{move.san}</span>
       <i>{classificationLabels[move.classification]}</i>
     </button>
   );
+}
+
+function clampEval(value: number | null) {
+  if (value === null) return 0;
+  if (Math.abs(value) > 90000) return value > 0 ? 600 : -600;
+  return Math.max(-600, Math.min(600, value));
 }
 
 function pairMoves(moves: ReviewMove[]) {

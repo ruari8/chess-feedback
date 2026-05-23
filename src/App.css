@@ -48,7 +48,7 @@ h2 {
 }
 
 h1 {
-  font-size: clamp(30px, 4vw, 54px);
+  font-size: clamp(28px, 3.1vw, 46px);
 }
 
 h2 {
@@ -74,7 +74,7 @@ h2 {
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 360px) minmax(360px, 1fr) minmax(320px, 430px);
+  grid-template-columns: minmax(260px, 315px) minmax(460px, 1fr) minmax(360px, 470px);
   min-height: calc(100svh - 150px);
   border-radius: 0 0 8px 8px;
   overflow: hidden;
@@ -112,7 +112,8 @@ h2 {
 
 textarea {
   flex: 1;
-  min-height: 380px;
+  min-height: 230px;
+  max-height: 38vh;
   resize: none;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -268,7 +269,7 @@ button:disabled {
 }
 
 .board-wrap {
-  width: min(76vh, 100%);
+  width: min(78vh, 100%);
   max-width: 760px;
   min-width: min(100%, 320px);
   aspect-ratio: 1;
@@ -377,9 +378,10 @@ button:disabled {
 
 .move-detail {
   display: grid;
-  gap: 16px;
+  gap: 14px;
   padding: 18px;
   border-radius: 8px;
+  border-left: 6px solid var(--green);
 }
 
 .move-detail.empty {
@@ -399,6 +401,8 @@ button:disabled {
 
 .badge {
   display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 9px;
   padding: 5px 8px;
   border-radius: 6px;
@@ -407,6 +411,33 @@ button:disabled {
   font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
+}
+
+.move-detail.book,
+.move-detail.best,
+.move-detail.excellent {
+  border-left-color: var(--green);
+}
+
+.move-detail.good {
+  border-left-color: #6e8f52;
+}
+
+.move-detail.inaccuracy {
+  border-left-color: #b9822b;
+}
+
+.move-detail.mistake {
+  border-left-color: #c65e2e;
+}
+
+.move-detail.blunder {
+  border-left-color: var(--red);
+}
+
+.badge.book,
+.move-chip.book i {
+  background: #c1905d;
 }
 
 .badge.good,
@@ -425,7 +456,6 @@ button:disabled {
 }
 
 .badge.blunder,
-.badge.missed.mate,
 .move-chip.blunder i,
 .move-chip.missed.mate i {
   background: var(--red);
@@ -451,6 +481,12 @@ button:disabled {
 .eval-stack strong {
   color: var(--ink);
   font-size: 25px;
+}
+
+.review-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 0.72fr);
+  gap: 10px;
 }
 
 .detail-grid {
@@ -479,12 +515,12 @@ button:disabled {
   min-height: 0;
   display: grid;
   grid-template-rows: auto 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .move-table {
-  min-height: 220px;
-  max-height: 42vh;
+  min-height: 190px;
+  max-height: 34vh;
   overflow: auto;
   padding-right: 4px;
 }
@@ -520,7 +556,7 @@ button:disabled {
 }
 
 .move-chip.active {
-  box-shadow: inset 0 0 0 2px var(--blue);
+  box-shadow: inset 0 0 0 2px var(--blue), 0 4px 12px rgba(54, 91, 138, 0.13);
 }
 
 .move-chip span {
@@ -541,6 +577,79 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.eval-graph {
+  display: grid;
+  gap: 10px;
+}
+
+.eval-graph svg {
+  width: 100%;
+  height: 132px;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--field);
+}
+
+.graph-white {
+  fill: rgba(255, 253, 245, 0.94);
+}
+
+.graph-black {
+  fill: rgba(49, 67, 55, 0.16);
+}
+
+.graph-zero {
+  stroke: rgba(23, 34, 29, 0.25);
+  stroke-width: 1.5;
+}
+
+.graph-line {
+  fill: none;
+  stroke: rgba(23, 34, 29, 0.72);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.graph-active-line {
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+
+.graph-dot {
+  cursor: pointer;
+  stroke: #fffdf5;
+  stroke-width: 2;
+  fill: var(--green);
+}
+
+.graph-dot.book {
+  fill: #c1905d;
+}
+
+.graph-dot.good {
+  fill: #5f7d4d;
+}
+
+.graph-dot.inaccuracy {
+  fill: #d29a34;
+}
+
+.graph-dot.mistake {
+  fill: #d66a38;
+}
+
+.graph-dot.blunder {
+  fill: var(--red);
+}
+
+.graph-dot.active {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
 .muted {
   margin: 20px 0;
   color: var(--muted);
@@ -552,7 +661,7 @@ button:disabled {
   }
 
   .workspace-grid {
-    grid-template-columns: 310px minmax(360px, 1fr);
+    grid-template-columns: 300px minmax(360px, 1fr);
   }
 
   .review-panel {
@@ -609,5 +718,9 @@ button:disabled {
 
   .eval-stack {
     justify-items: start;
+  }
+
+  .review-actions {
+    grid-template-columns: 1fr;
   }
 }
