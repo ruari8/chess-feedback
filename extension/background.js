@@ -129,7 +129,8 @@ function gameMatches(game, gameId) {
   return (
     url.includes(`/${gameId}`) ||
     pgn.includes(`[Link "https://www.chess.com/game/live/${gameId}"]`) ||
-    pgn.includes(`[Link "https://www.chess.com/game/daily/${gameId}"]`)
+    pgn.includes(`[Link "https://www.chess.com/game/daily/${gameId}"]`) ||
+    pgn.includes(`[Link "https://www.chess.com/game/${gameId}"]`)
   );
 }
 

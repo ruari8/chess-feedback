@@ -87,6 +87,7 @@
   function getGameMetadata() {
     const gameId =
       location.href.match(/\/game\/(?:live|daily|computer|analysis)\/(\d+)/)?.[1] ??
+      location.href.match(/\/game\/(\d+)/)?.[1] ??
       location.href.match(/[?&]game=(\d+)/)?.[1] ??
       null;
 
@@ -371,7 +372,7 @@
   }
 
   function isSupportedGamePage() {
-    return /\/game\/(?:live|daily|computer|analysis)\/\d+/.test(location.pathname);
+    return /\/game\/(?:(?:live|daily|computer|analysis)\/)?\d+/.test(location.pathname);
   }
 
   function installNavigationWatcher() {

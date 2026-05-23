@@ -361,6 +361,10 @@ async function testFloatingButtonOnlyOnGamePages() {
   vm.runInNewContext(readFileSync('extension/content-script.js', 'utf8'), gamePage.context);
   assert(gamePage.appended.length === 1, 'game pages should get the floating review button');
 
+  const plainGamePage = createContentScriptContext('https://www.chess.com/game/123456789');
+  vm.runInNewContext(readFileSync('extension/content-script.js', 'utf8'), plainGamePage.context);
+  assert(plainGamePage.appended.length === 1, 'plain Chess.com game URLs should get the floating review button');
+
   const homePage = createContentScriptContext('https://www.chess.com/home');
   vm.runInNewContext(readFileSync('extension/content-script.js', 'utf8'), homePage.context);
   assert(homePage.appended.length === 0, 'non-game pages should not get the floating review button');
