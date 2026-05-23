@@ -117,7 +117,7 @@ function App() {
 
   const activeMove = summary?.moves[activeIndex] ?? null;
   const boardFen =
-    activeMove && reviewPhase === 'played'
+    activeMove && reviewPhase !== 'before'
       ? activeMove.after
       : activeMove?.before ?? parsedGame?.startingFen ?? undefined;
   const movePairs = useMemo(() => pairMoves(summary?.moves ?? []), [summary]);
