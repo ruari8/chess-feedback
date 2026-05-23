@@ -79,20 +79,20 @@ const classificationTone: Record<MoveClassification, string> = {
 };
 
 const reviewArrowOptions = {
-  color: '#ffb000',
-  secondaryColor: '#a6ff3d',
+  color: '#f0a000',
+  secondaryColor: '#2563eb',
   tertiaryColor: '#ff4d4d',
-  arrowLengthReducerDenominator: 5,
-  sameTargetArrowLengthReducerDenominator: 3,
-  arrowWidthDenominator: 3.2,
+  arrowLengthReducerDenominator: 7,
+  sameTargetArrowLengthReducerDenominator: 4,
+  arrowWidthDenominator: 5.4,
   activeArrowWidthMultiplier: 1,
-  opacity: 0.96,
-  activeOpacity: 0.96,
+  opacity: 0.88,
+  activeOpacity: 0.88,
   arrowStartOffset: 0.12,
 };
 
-const actualArrowColor = '#ffb000';
-const bestArrowColor = '#a6ff3d';
+const actualArrowColor = '#f0a000';
+const bestArrowColor = '#2563eb';
 
 function ClassificationIcon({ classification }: { classification: MoveClassification }) {
   if (classification === 'book') return <BookOpen size={18} />;
@@ -199,12 +199,12 @@ function App() {
     if (sandboxReplyArrow) {
       return {
         [sandboxReplyArrow.startSquare]: {
-          background: 'linear-gradient(135deg, rgba(166,255,61,.7), rgba(166,255,61,.32))',
-          boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.72)',
+          background: 'linear-gradient(135deg, rgba(37,99,235,.46), rgba(37,99,235,.18))',
+          boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.72)',
         },
         [sandboxReplyArrow.endSquare]: {
-          background: 'linear-gradient(135deg, rgba(166,255,61,.82), rgba(166,255,61,.38))',
-          boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.82)',
+          background: 'linear-gradient(135deg, rgba(37,99,235,.58), rgba(37,99,235,.24))',
+          boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.82)',
         },
       };
     }
@@ -213,12 +213,12 @@ function App() {
 
     const styles: Record<string, CSSProperties> = {
       [activeMove.from]: {
-        background: 'linear-gradient(135deg, rgba(255,176,0,.68), rgba(255,176,0,.32))',
-        boxShadow: 'inset 0 0 0 3px rgba(117, 67, 0, 0.58)',
+        background: 'linear-gradient(135deg, rgba(240,160,0,.55), rgba(240,160,0,.24))',
+        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.5)',
       },
       [activeMove.to]: {
-        background: 'linear-gradient(135deg, rgba(255,176,0,.82), rgba(255,176,0,.4))',
-        boxShadow: 'inset 0 0 0 3px rgba(117, 67, 0, 0.66)',
+        background: 'linear-gradient(135deg, rgba(240,160,0,.66), rgba(240,160,0,.3))',
+        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.6)',
       },
     };
 
@@ -228,12 +228,12 @@ function App() {
       activeMove.bestMove !== actualUci
     ) {
       styles[activeMove.bestMove.slice(0, 2)] = {
-        background: 'linear-gradient(135deg, rgba(166,255,61,.7), rgba(166,255,61,.32))',
-        boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.72)',
+        background: 'linear-gradient(135deg, rgba(37,99,235,.46), rgba(37,99,235,.18))',
+        boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.72)',
       };
       styles[activeMove.bestMove.slice(2, 4)] = {
-        background: 'linear-gradient(135deg, rgba(166,255,61,.82), rgba(166,255,61,.38))',
-        boxShadow: 'inset 0 0 0 4px rgba(20, 92, 49, 0.82)',
+        background: 'linear-gradient(135deg, rgba(37,99,235,.58), rgba(37,99,235,.24))',
+        boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.82)',
       };
     }
 
