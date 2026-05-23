@@ -165,6 +165,11 @@
       if (username) candidates.push(username);
     });
 
+    const bodyText = document.body.innerText || '';
+    for (const match of bodyText.matchAll(/\b([A-Za-z0-9_-]{3,25})\s*\(\d{2,5}\)/g)) {
+      candidates.push(match[1]);
+    }
+
     return [...new Set(candidates.map((candidate) => candidate.replace(/^@/, '')))];
   }
 

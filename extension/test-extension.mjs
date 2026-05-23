@@ -4,6 +4,7 @@ import vm from 'node:vm';
 await testContentScriptVisibleMoveFallback();
 await testContentScriptPrefersPublicArchive();
 await testContentScriptMetadataUsernames();
+await testContentScriptVisiblePlayerUsernames();
 await testContentScriptCompletionMetadata();
 await testFloatingButtonOnlyOnGamePages();
 await testBackgroundArchiveMatch();
@@ -388,6 +389,37 @@ async function testContentScriptMetadataUsernames() {
     archiveMetadata?.usernames?.includes('HVillagra') &&
       archiveMetadata?.usernames?.includes('Hikaru'),
     'content script should infer usernames from Chess.com game metadata',
+  );
+}
+
+async function testContentScriptVisiblePlayerUsernames() {
+  const code = readFileSync('extension/content-script.js', 'utf8');
+  let listener;
+  let archiveMetadata;
+
+  const context = createExtractionContext({
+    bodyText: 'playing_chess_R (306) ruari8 (294) 1. e4 e5',
+    title: 'Chess.com game',
+    onMessage(fn) {
+      listener = fn;
+    },
+  });
+
+  context.chrome.runtime.sendMessage = async (message) => {
+    if (message.type === 'CF_FIND_PUBLIC_PGN') {
+      archiveMetadata = message.metadata;
+      return { ok: false, error: 'archive miss' };
+    }
+    return { ok: true };
+  };
+
+  vm.runInNewContext(code, context);
+  await sendContentMessage(listener, { type: 'CF_EXTRACT_GAME' });
+
+  assert(
+    archiveMetadata?.usernames?.includes('playing_chess_R') &&
+      archiveMetadata?.usernames?.includes('ruari8'),
+    'content script should infer usernames from visible player labels',
   );
 }
 
