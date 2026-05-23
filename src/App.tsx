@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   ClipboardPaste,
   ExternalLink,
   HelpCircle,
@@ -41,7 +43,9 @@ import {
 
 const classificationLabels: Record<MoveClassification, string> = {
   book: 'Book',
+  brilliant: 'Brilliant',
   best: 'Best',
+  great: 'Great',
   excellent: 'Excellent',
   good: 'Good',
   inaccuracy: 'Inaccuracy',
@@ -52,7 +56,9 @@ const classificationLabels: Record<MoveClassification, string> = {
 
 const classificationTone: Record<MoveClassification, string> = {
   book: 'book',
+  brilliant: 'brilliant',
   best: 'best',
+  great: 'great',
   excellent: 'excellent',
   good: 'good',
   inaccuracy: 'inaccuracy',
@@ -63,7 +69,13 @@ const classificationTone: Record<MoveClassification, string> = {
 
 function ClassificationIcon({ classification }: { classification: MoveClassification }) {
   if (classification === 'book') return <BookOpen size={18} />;
-  if (classification === 'best' || classification === 'excellent' || classification === 'good') {
+  if (
+    classification === 'brilliant' ||
+    classification === 'best' ||
+    classification === 'great' ||
+    classification === 'excellent' ||
+    classification === 'good'
+  ) {
     return <CheckCircle2 size={18} />;
   }
   if (classification === 'inaccuracy') return <HelpCircle size={18} />;
@@ -91,7 +103,7 @@ function App() {
   const [parsedGame, setParsedGame] = useState<ParsedGame | null>(null);
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [positionMode, setPositionMode] = useState<'before' | 'after'>('after');
+  const [isPlaying, setIsPlaying] = useState(false);
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [status, setStatus] = useState('Ready');
   const [progress, setProgress] = useState(0);
@@ -102,10 +114,7 @@ function App() {
   const autoStartedRef = useRef(false);
 
   const activeMove = summary?.moves[activeIndex] ?? null;
-  const boardFen =
-    activeMove && positionMode === 'before'
-      ? activeMove.before
-      : activeMove?.after ?? parsedGame?.startingFen ?? undefined;
+  const boardFen = activeMove?.before ?? parsedGame?.startingFen ?? undefined;
   const movePairs = useMemo(() => pairMoves(summary?.moves ?? []), [summary]);
   const reviewTitle = summary
     ? `${summary.white} vs ${summary.black}`
@@ -113,13 +122,14 @@ function App() {
 
   const arrows = useMemo<Arrow[]>(() => {
     if (!activeMove) return [];
+    const actualUci = `${activeMove.from}${activeMove.to}`;
     const moveArrow: Arrow = {
       startSquare: activeMove.from,
       endSquare: activeMove.to,
-      color: positionMode === 'before' ? 'rgba(246, 168, 57, 0.72)' : 'rgba(34, 132, 94, 0.58)',
+      color: activeMove.bestMove === actualUci ? 'rgba(42, 143, 93, 0.76)' : 'rgba(246, 168, 57, 0.72)',
     };
     const bestArrow =
-      positionMode === 'before' && activeMove.bestMove.length >= 4 && activeMove.bestMove !== `${activeMove.from}${activeMove.to}`
+      activeMove.bestMove.length >= 4 && activeMove.bestMove !== actualUci
         ? {
             startSquare: activeMove.bestMove.slice(0, 2),
             endSquare: activeMove.bestMove.slice(2, 4),
@@ -127,12 +137,13 @@ function App() {
           }
         : null;
     return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
-  }, [activeMove, positionMode]);
+  }, [activeMove]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
     if (!activeMove) return {};
+    const actualUci = `${activeMove.from}${activeMove.to}`;
 
-    const styles: Record<string, React.CSSProperties> = {
+    const styles: Record<string, CSSProperties> = {
       [activeMove.from]: {
         background: 'linear-gradient(135deg, rgba(246,168,57,.45), rgba(246,168,57,.22))',
       },
@@ -141,7 +152,7 @@ function App() {
       },
     };
 
-    if (positionMode === 'before' && activeMove.bestMove.length >= 4) {
+    if (activeMove.bestMove.length >= 4 && activeMove.bestMove !== actualUci) {
       styles[activeMove.bestMove.slice(0, 2)] = {
         background: 'linear-gradient(135deg, rgba(42,143,93,.38), rgba(42,143,93,.16))',
       };
@@ -151,7 +162,7 @@ function App() {
     }
 
     return styles;
-  }, [activeMove, positionMode]);
+  }, [activeMove]);
 
   const runReview = useCallback(async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
     abortRef.current?.abort();
@@ -242,6 +253,23 @@ function App() {
     }
   }, [runReview, sourceInfo]);
 
+  useEffect(() => {
+    if (!isPlaying || !summary?.moves.length) return;
+
+    const intervalId = window.setInterval(() => {
+      setActiveIndex((current) => {
+        if (current >= summary.moves.length - 1) {
+          setIsPlaying(false);
+          return current;
+        }
+
+        return current + 1;
+      });
+    }, 850);
+
+    return () => window.clearInterval(intervalId);
+  }, [isPlaying, summary]);
+
   function updateChessComUsername(value: string) {
     setChessComUsername(value);
     window.localStorage.setItem('chess-feedback:chess-com-username', value.trim().replace(/^@/, ''));
@@ -253,9 +281,16 @@ function App() {
 
   function step(delta: number) {
     if (!summary?.moves.length) return;
+    setIsPlaying(false);
     setActiveIndex((current) =>
       Math.max(0, Math.min(summary.moves.length - 1, current + delta)),
     );
+  }
+
+  function jumpTo(index: number) {
+    if (!summary?.moves.length) return;
+    setIsPlaying(false);
+    setActiveIndex(Math.max(0, Math.min(summary.moves.length - 1, index)));
   }
 
   return (
@@ -360,7 +395,7 @@ function App() {
           <section className="board-panel" aria-label="Board">
             <div className="board-wrap">
               <Chessboard
-                key={`${activeIndex}-${positionMode}-${boardFen ?? 'start'}`}
+                key={`${activeIndex}-${boardFen ?? 'start'}`}
                 options={{
                   id: 'review-board',
                   position: boardFen,
@@ -385,38 +420,52 @@ function App() {
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => step(-1)}
+                onClick={() => jumpTo(0)}
                 disabled={!summary?.moves.length}
+                aria-label="Go to start"
+                title="Go to start"
+              >
+                <ChevronsLeft size={20} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => step(-1)}
+                disabled={!summary?.moves.length || activeIndex === 0}
                 aria-label="Previous move"
                 title="Previous move"
               >
                 <ChevronLeft size={20} />
               </button>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={positionMode === 'before' ? 'active' : ''}
-                  onClick={() => setPositionMode('before')}
-                >
-                  Before
-                </button>
-                <button
-                  type="button"
-                  className={positionMode === 'after' ? 'active' : ''}
-                  onClick={() => setPositionMode('after')}
-                >
-                  After
-                </button>
-              </div>
+              <button
+                type="button"
+                className="icon-button play-control"
+                onClick={() => setIsPlaying((current) => !current)}
+                disabled={!summary?.moves.length || activeIndex >= (summary?.moves.length ?? 0) - 1}
+                aria-label={isPlaying ? 'Pause playback' : 'Play moves'}
+                title={isPlaying ? 'Pause' : 'Play'}
+              >
+                {isPlaying ? <Pause size={20} /> : <Play size={20} />}
+              </button>
               <button
                 type="button"
                 className="icon-button"
                 onClick={() => step(1)}
-                disabled={!summary?.moves.length}
+                disabled={!summary?.moves.length || activeIndex >= summary.moves.length - 1}
                 aria-label="Next move"
                 title="Next move"
               >
                 <ChevronRight size={20} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => jumpTo((summary?.moves.length ?? 1) - 1)}
+                disabled={!summary?.moves.length}
+                aria-label="Go to end"
+                title="Go to end"
+              >
+                <ChevronsRight size={20} />
               </button>
             </div>
           </section>
@@ -427,7 +476,6 @@ function App() {
             <MoveDetail
               move={activeMove}
               canGoNext={Boolean(summary?.moves.length && activeIndex < summary.moves.length - 1)}
-              onShowBest={() => setPositionMode('before')}
               onNext={() => step(1)}
             />
             <EvalGraph
@@ -435,7 +483,7 @@ function App() {
               activeIndex={activeIndex}
               onSelect={(index) => {
                 setActiveIndex(index);
-                setPositionMode('after');
+                setIsPlaying(false);
               }}
             />
             <MoveList
@@ -443,7 +491,7 @@ function App() {
               activeIndex={activeIndex}
               onSelect={(index) => {
                 setActiveIndex(index);
-                setPositionMode('after');
+                setIsPlaying(false);
               }}
             />
           </aside>
@@ -505,12 +553,10 @@ function SummaryPanel({ summary }: { summary: ReviewSummary | null }) {
 function MoveDetail({
   move,
   canGoNext,
-  onShowBest,
   onNext,
 }: {
   move: ReviewMove | null;
   canGoNext: boolean;
-  onShowBest: () => void;
   onNext: () => void;
 }) {
   if (!move) {
@@ -545,10 +591,10 @@ function MoveDetail({
       </div>
       <p>{move.note}</p>
       <div className="review-actions">
-        <button type="button" className="command" onClick={onShowBest}>
+        <div className="best-callout">
           <Target size={17} />
           {bestIsPlayed ? 'Best move' : `Best: ${move.bestMoveSan}`}
-        </button>
+        </div>
         <button type="button" className="command primary" onClick={onNext} disabled={!canGoNext}>
           <ChevronRight size={18} />
           Next
@@ -606,7 +652,7 @@ function EvalGraph({
       {moves.length === 0 ? (
         <p className="muted">Graph appears as moves are analyzed</p>
       ) : (
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Clickable engine evaluation graph">
+        <svg className="eval-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Clickable engine evaluation graph">
           <rect x="0" y="0" width={width} height={height / 2} className="graph-white" />
           <rect x="0" y={height / 2} width={width} height={height / 2} className="graph-black" />
           <line x1="0" y1={height / 2} x2={width} y2={height / 2} className="graph-zero" />

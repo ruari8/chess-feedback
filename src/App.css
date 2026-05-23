@@ -1,10 +1,12 @@
 .app-shell {
-  min-height: 100svh;
-  padding: 28px;
+  height: 100svh;
+  overflow: hidden;
+  padding: 14px;
 }
 
 .review-stage {
   width: min(1580px, 100%);
+  height: calc(100svh - 28px);
   margin: 0 auto;
 }
 
@@ -24,14 +26,14 @@
   justify-content: space-between;
   gap: 20px;
   align-items: center;
-  min-height: 92px;
-  padding: 0 24px;
+  min-height: 64px;
+  padding: 0 18px;
   border-radius: 8px 8px 0 0;
   border-bottom: 0;
 }
 
 .eyebrow {
-  margin: 0 0 5px;
+  margin: 0 0 3px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 700;
@@ -48,11 +50,11 @@ h2 {
 }
 
 h1 {
-  font-size: clamp(28px, 3.1vw, 46px);
+  font-size: clamp(24px, 2.3vw, 38px);
 }
 
 h2 {
-  font-size: 26px;
+  font-size: 23px;
 }
 
 .top-actions,
@@ -74,8 +76,9 @@ h2 {
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 315px) minmax(460px, 1fr) minmax(360px, 470px);
-  min-height: calc(100svh - 150px);
+  grid-template-columns: minmax(230px, 285px) minmax(420px, 1fr) minmax(380px, 470px);
+  height: calc(100% - 64px);
+  min-height: 0;
   border-radius: 0 0 8px 8px;
   overflow: hidden;
 }
@@ -89,8 +92,8 @@ h2 {
 .input-panel {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px;
+  gap: 12px;
+  padding: 14px;
   border-right: 1px solid var(--line);
   background: var(--surface-strong);
 }
@@ -98,9 +101,11 @@ h2 {
 .review-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
-  padding: 18px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px;
   border-left: 1px solid var(--line);
 }
 
@@ -112,8 +117,8 @@ h2 {
 
 textarea {
   flex: 1;
-  min-height: 230px;
-  max-height: 38vh;
+  min-height: 110px;
+  max-height: 24vh;
   resize: none;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -181,7 +186,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: 38px;
   border-radius: 8px;
   color: var(--ink);
   background: var(--button);
@@ -195,6 +200,12 @@ button:disabled {
 
 .icon-button {
   width: 42px;
+}
+
+.play-control {
+  width: 54px;
+  color: #fffdf5;
+  background: var(--ink);
 }
 
 .command.primary {
@@ -255,7 +266,8 @@ button:disabled {
   grid-template-rows: 1fr auto;
   place-items: center;
   min-width: 0;
-  padding: 24px;
+  min-height: 0;
+  padding: 14px;
   background:
     linear-gradient(90deg, rgba(24, 38, 54, 0.08) 1px, transparent 1px),
     linear-gradient(rgba(24, 38, 54, 0.08) 1px, transparent 1px),
@@ -269,15 +281,15 @@ button:disabled {
 }
 
 .board-wrap {
-  width: min(78vh, 100%);
-  max-width: 760px;
+  width: min(calc(100svh - 150px), 100%);
+  max-width: 700px;
   min-width: min(100%, 320px);
   aspect-ratio: 1;
 }
 
 .board-controls {
   justify-content: center;
-  margin-top: 18px;
+  margin-top: 10px;
 }
 
 .segmented {
@@ -315,7 +327,7 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  padding: 12px;
+  padding: 10px;
   border-radius: 8px;
 }
 
@@ -350,7 +362,7 @@ button:disabled {
 }
 
 .summary-strip div {
-  padding: 13px 12px;
+  padding: 10px 11px;
   border-right: 1px solid var(--line);
 }
 
@@ -372,20 +384,20 @@ button:disabled {
   display: block;
   margin-top: 4px;
   color: var(--ink);
-  font-size: 23px;
+  font-size: 20px;
   line-height: 1;
 }
 
 .move-detail {
   display: grid;
-  gap: 14px;
-  padding: 18px;
+  gap: 10px;
+  padding: 14px;
   border-radius: 8px;
   border-left: 6px solid var(--green);
 }
 
 .move-detail.empty {
-  min-height: 180px;
+  min-height: 128px;
   place-items: center;
   align-content: center;
   color: var(--muted);
@@ -414,7 +426,9 @@ button:disabled {
 }
 
 .move-detail.book,
+.move-detail.brilliant,
 .move-detail.best,
+.move-detail.great,
 .move-detail.excellent {
   border-left-color: var(--green);
 }
@@ -438,6 +452,16 @@ button:disabled {
 .badge.book,
 .move-chip.book i {
   background: #c1905d;
+}
+
+.badge.brilliant,
+.move-chip.brilliant i {
+  background: #24a7a0;
+}
+
+.badge.great,
+.move-chip.great i {
+  background: #21865f;
 }
 
 .badge.good,
@@ -480,13 +504,28 @@ button:disabled {
 
 .eval-stack strong {
   color: var(--ink);
-  font-size: 25px;
+  font-size: 23px;
 }
 
 .review-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(120px, 0.72fr);
   gap: 10px;
+}
+
+.best-callout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 850;
 }
 
 .detail-grid {
@@ -498,7 +537,7 @@ button:disabled {
 .detail-grid div,
 .line-box {
   min-width: 0;
-  padding: 11px;
+  padding: 9px;
   border-radius: 8px;
   background: var(--field);
 }
@@ -519,8 +558,8 @@ button:disabled {
 }
 
 .move-table {
-  min-height: 190px;
-  max-height: 34vh;
+  min-height: 0;
+  max-height: none;
   overflow: auto;
   padding-right: 4px;
 }
@@ -579,12 +618,13 @@ button:disabled {
 
 .eval-graph {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  flex: 0 0 auto;
 }
 
-.eval-graph svg {
+.eval-graph .eval-chart {
   width: 100%;
-  height: 132px;
+  height: 106px;
   display: block;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -655,13 +695,19 @@ button:disabled {
   color: var(--muted);
 }
 
+.move-list {
+  overflow: hidden;
+}
+
 @media (max-width: 1180px) {
   .app-shell {
-    padding: 18px;
+    padding: 10px;
   }
 
   .workspace-grid {
     grid-template-columns: 300px minmax(360px, 1fr);
+    height: auto;
+    min-height: 0;
   }
 
   .review-panel {
@@ -677,7 +723,13 @@ button:disabled {
 
 @media (max-width: 760px) {
   .app-shell {
+    height: auto;
+    overflow: visible;
     padding: 0;
+  }
+
+  .review-stage {
+    height: auto;
   }
 
   .topbar {

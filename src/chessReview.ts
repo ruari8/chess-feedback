@@ -15,7 +15,9 @@ export type EngineAnalysis = {
 
 export type MoveClassification =
   | 'book'
+  | 'brilliant'
   | 'best'
+  | 'great'
   | 'excellent'
   | 'good'
   | 'inaccuracy'
@@ -216,13 +218,16 @@ function chooseClassification(params: {
 }): MoveClassification {
   const { actualUci, bestMove, loss, evalBefore, evalAfter } = params;
   const isBestMove = bestMove && actualUci === bestMove;
+  const isCapture = params.move.flags.includes('c') || params.move.flags.includes('e');
 
+  if (isBestMove && isCapture && loss <= 8) return 'brilliant';
   if (isBestMove || loss <= 8) return 'best';
   if (evalBefore !== null && Math.abs(evalBefore) > 90000 && Math.abs(evalAfter ?? 0) < 90000) {
     return 'missed mate';
   }
-  if (loss <= 25) return 'excellent';
-  if (loss <= 70) return 'good';
+  if (loss <= 25) return 'great';
+  if (loss <= 45) return 'excellent';
+  if (loss <= 85) return 'good';
   if (loss <= 150) return 'inaccuracy';
   if (loss <= 300) return 'mistake';
   return 'blunder';
@@ -238,8 +243,12 @@ function feedbackFor(
   const lossText = `${(loss / 100).toFixed(1)} pawns`;
 
   switch (classification) {
+    case 'brilliant':
+      return `${move.san} matches the engine choice and creates concrete play.`;
     case 'best':
       return `${side} found the engine's first choice.`;
+    case 'great':
+      return `${move.san} was very close to the engine's preferred move.`;
     case 'excellent':
       return `${move.san} keeps the position almost fully intact.`;
     case 'good':
@@ -276,7 +285,9 @@ function moveAccuracy(loss: number): number {
 function makeEmptyCounts(): Record<MoveClassification, number> {
   return {
     book: 0,
+    brilliant: 0,
     best: 0,
+    great: 0,
     excellent: 0,
     good: 0,
     inaccuracy: 0,
