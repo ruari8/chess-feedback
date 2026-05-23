@@ -11,7 +11,6 @@
 }
 
 .topbar,
-.workspace-grid,
 .summary-strip,
 .source-panel,
 .opening-panel,
@@ -77,11 +76,17 @@ h2 {
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(205px, 240px) minmax(520px, 1fr) minmax(430px, 520px);
+  grid-template-columns: minmax(520px, 1fr) minmax(430px, 520px);
   height: calc(100% - 64px);
   min-height: 0;
   border-radius: 0 0 8px 8px;
   overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.workspace-grid.settings-open {
+  grid-template-columns: minmax(205px, 240px) minmax(520px, 1fr) minmax(430px, 520px);
 }
 
 .input-panel,
@@ -108,6 +113,10 @@ h2 {
   overflow: hidden;
   padding: 14px;
   border-left: 1px solid var(--line);
+}
+
+.workspace-grid:not(.settings-open) .board-panel {
+  border-left: 0;
 }
 
 .panel-header {
@@ -248,6 +257,11 @@ button:disabled {
   box-shadow: none;
 }
 
+.command.active {
+  background: var(--field);
+  box-shadow: inset 0 0 0 2px rgba(30, 132, 94, 0.32);
+}
+
 .command.danger {
   color: #fff8f2;
   background: var(--red);
@@ -256,6 +270,8 @@ button:disabled {
 
 .button-row .command {
   flex: 1;
+  min-width: 0;
+  padding-inline: 10px;
 }
 
 .status-block {
@@ -314,6 +330,37 @@ button:disabled {
     auto;
 }
 
+.sandbox-banner {
+  width: min(calc(100svh - 220px), 100%);
+  max-width: 640px;
+  justify-self: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-bottom: 6px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: rgba(255, 253, 245, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.sandbox-banner span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sandbox-banner .command {
+  min-height: 30px;
+  white-space: nowrap;
+}
+
 .board-wrap {
   justify-self: center;
   width: min(calc(100svh - 220px), 100%);
@@ -335,7 +382,7 @@ button:disabled {
   color: var(--ink);
 }
 
-.player-strip.white {
+.player-strip.bottom {
   margin: 6px 0 0;
 }
 
@@ -680,6 +727,7 @@ button:disabled {
   background: var(--button);
   box-shadow: inset 0 0 0 1px var(--line);
   font-weight: 850;
+  border: 0;
 }
 
 .move-list {

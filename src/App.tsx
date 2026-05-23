@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Chess } from 'chess.js';
 import { Chessboard, type Arrow } from 'react-chessboard';
 import {
   Activity,
@@ -15,6 +16,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Target,
   XCircle,
@@ -27,6 +29,7 @@ import {
   parsePgn,
   scoreLabel,
   summarizeReview,
+  uciToSan,
   type EngineAnalysis,
   type MoveClassification,
   type ParsedGame,
@@ -41,6 +44,13 @@ import {
   parseChessComGameUrl,
   type ChessComImportResult,
 } from './chessComImport';
+
+type SandboxState = {
+  fen: string;
+  originIndex: number;
+  replyMove?: string;
+  status: string;
+};
 
 const classificationLabels: Record<MoveClassification, string> = {
   book: 'Book',
@@ -107,6 +117,9 @@ function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [reviewPhase, setReviewPhase] = useState<'before' | 'played' | 'recommendation'>('recommendation');
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const [manualOrientation, setManualOrientation] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sandbox, setSandbox] = useState<SandboxState | null>(null);
   const [status, setStatus] = useState('Ready');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -116,16 +129,37 @@ function App() {
   const autoStartedRef = useRef(false);
 
   const activeMove = summary?.moves[activeIndex] ?? null;
+  const sandboxReplyArrow = useMemo<Arrow | null>(
+    () =>
+      sandbox?.replyMove && sandbox.replyMove.length >= 4
+        ? {
+            startSquare: sandbox.replyMove.slice(0, 2),
+            endSquare: sandbox.replyMove.slice(2, 4),
+            color: 'rgba(42, 143, 93, 0.78)',
+          }
+        : null,
+    [sandbox?.replyMove],
+  );
   const boardFen =
-    activeMove && reviewPhase !== 'before'
+    sandbox?.fen ??
+    (activeMove && reviewPhase !== 'before'
       ? activeMove.after
-      : activeMove?.before ?? parsedGame?.startingFen ?? undefined;
+      : activeMove?.before ?? parsedGame?.startingFen ?? undefined);
   const movePairs = useMemo(() => pairMoves(summary?.moves ?? []), [summary]);
   const reviewTitle = summary
     ? `${summary.white} vs ${summary.black}`
     : 'Local Chess Review';
+  const summaryWhite = summary?.white;
+  const summaryBlack = summary?.black;
+  const topSide = orientation === 'white' ? 'black' : 'white';
+  const bottomSide = orientation === 'white' ? 'white' : 'black';
+  const detectedUsername = useMemo(
+    () => detectReviewUsername(chessComUsername, sourceInfo),
+    [chessComUsername, sourceInfo],
+  );
 
   const arrows = useMemo<Arrow[]>(() => {
+    if (sandbox) return sandboxReplyArrow ? [sandboxReplyArrow] : [];
     if (!activeMove || reviewPhase === 'before') return [];
     const actualUci = `${activeMove.from}${activeMove.to}`;
     const moveArrow: Arrow = {
@@ -133,7 +167,6 @@ function App() {
       endSquare: activeMove.to,
       color: activeMove.bestMove === actualUci ? 'rgba(42, 143, 93, 0.76)' : 'rgba(246, 168, 57, 0.72)',
     };
-    if (reviewPhase === 'played') return [moveArrow];
 
     const bestArrow =
       activeMove.bestMove.length >= 4 && activeMove.bestMove !== actualUci
@@ -144,9 +177,19 @@ function App() {
           }
         : null;
     return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
-  }, [activeMove, reviewPhase]);
+  }, [activeMove, reviewPhase, sandbox, sandboxReplyArrow]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
+    if (sandboxReplyArrow) {
+      return {
+        [sandboxReplyArrow.startSquare]: {
+          background: 'linear-gradient(135deg, rgba(42,143,93,.38), rgba(42,143,93,.16))',
+        },
+        [sandboxReplyArrow.endSquare]: {
+          background: 'linear-gradient(135deg, rgba(42,143,93,.55), rgba(42,143,93,.2))',
+        },
+      };
+    }
     if (!activeMove) return {};
     const actualUci = `${activeMove.from}${activeMove.to}`;
 
@@ -160,7 +203,7 @@ function App() {
     };
 
     if (
-      reviewPhase === 'recommendation' &&
+      reviewPhase !== 'before' &&
       activeMove.bestMove.length >= 4 &&
       activeMove.bestMove !== actualUci
     ) {
@@ -173,7 +216,7 @@ function App() {
     }
 
     return styles;
-  }, [activeMove, reviewPhase]);
+  }, [activeMove, reviewPhase, sandboxReplyArrow]);
 
   const runReview = useCallback(async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
     abortRef.current?.abort();
@@ -186,6 +229,8 @@ function App() {
       setProgress(0);
       setStatus('Parsing PGN');
       setActiveIndex(0);
+      setSandbox(null);
+      setManualOrientation(false);
 
       let currentPgn = pgnOverride ?? pgn;
       let nextSourceInfo = sourceOverride;
@@ -261,6 +306,14 @@ function App() {
   }, [chessComUsername, depth, pgn]);
 
   useEffect(() => {
+    if (!summaryWhite || !summaryBlack || manualOrientation || !detectedUsername) return;
+
+    const user = normalizeUsername(detectedUsername);
+    if (normalizeUsername(summaryBlack) === user) setOrientation('black');
+    if (normalizeUsername(summaryWhite) === user) setOrientation('white');
+  }, [detectedUsername, manualOrientation, summaryBlack, summaryWhite]);
+
+  useEffect(() => {
     const importedGame = importedGameRef.current;
     if (!importedGame || autoStartedRef.current) return;
 
@@ -294,7 +347,7 @@ function App() {
     if (!activeMove) return;
 
     const playedTimer = window.setTimeout(() => setReviewPhase('played'), 80);
-    const recommendationTimer = window.setTimeout(() => setReviewPhase('recommendation'), 740);
+    const recommendationTimer = window.setTimeout(() => setReviewPhase('recommendation'), 220);
 
     return () => {
       window.clearTimeout(playedTimer);
@@ -311,9 +364,15 @@ function App() {
     abortRef.current?.abort();
   }
 
+  function flipBoard() {
+    setManualOrientation(true);
+    setOrientation((current) => (current === 'white' ? 'black' : 'white'));
+  }
+
   function step(delta: number) {
     if (!summary?.moves.length) return;
     setIsPlaying(false);
+    setSandbox(null);
     setReviewPhase('before');
     setActiveIndex((current) =>
       Math.max(0, Math.min(summary.moves.length - 1, current + delta)),
@@ -323,8 +382,96 @@ function App() {
   function jumpTo(index: number) {
     if (!summary?.moves.length) return;
     setIsPlaying(false);
+    setSandbox(null);
     setReviewPhase('before');
     setActiveIndex(Math.max(0, Math.min(summary.moves.length - 1, index)));
+  }
+
+  async function analyzeSandboxReply(fen: string) {
+    setSandbox((current) =>
+      current?.fen === fen ? { ...current, status: 'Checking engine reply...' } : current,
+    );
+
+    try {
+      const engine = engineRef.current ?? new StockfishEngine();
+      engineRef.current = engine;
+      const analysis = await engine.analyze(fen, depth);
+      const replyMove = analysis.bestMove && analysis.bestMove !== '(none)' ? analysis.bestMove : undefined;
+      const replySan = replyMove ? uciToSan(fen, replyMove) : null;
+      setSandbox((current) =>
+        current?.fen === fen
+          ? {
+              ...current,
+              replyMove,
+              status: replySan ? `Engine reply: ${replySan}` : 'No engine reply found',
+            }
+          : current,
+      );
+    } catch (caught) {
+      setSandbox((current) =>
+        current?.fen === fen
+          ? {
+              ...current,
+              status: caught instanceof Error ? caught.message : 'Could not analyze this line.',
+            }
+          : current,
+      );
+    }
+  }
+
+  function tryBestMove(move: ReviewMove) {
+    const game = new Chess(move.before);
+    const played = safeMove(game, {
+      from: move.bestMove.slice(0, 2),
+      to: move.bestMove.slice(2, 4),
+      promotion: move.bestMove.slice(4, 5) || 'q',
+    });
+
+    if (!played) return;
+
+    const fen = game.fen();
+    setIsPlaying(false);
+    setReviewPhase('recommendation');
+    setSandbox({
+      fen,
+      originIndex: move.ply - 1,
+      status: `Trying ${move.bestMoveSan}`,
+    });
+    void analyzeSandboxReply(fen);
+  }
+
+  function dropSandboxPiece({
+    sourceSquare,
+    targetSquare,
+  }: {
+    sourceSquare: string;
+    targetSquare: string | null;
+  }) {
+    if (!sandbox || !targetSquare) return false;
+
+    const game = new Chess(sandbox.fen);
+    const moved = safeMove(game, {
+      from: sourceSquare,
+      to: targetSquare,
+      promotion: 'q',
+    });
+
+    if (!moved) return false;
+
+    const fen = game.fen();
+    setSandbox({
+      fen,
+      originIndex: sandbox.originIndex,
+      status: `Played ${moved.san}`,
+    });
+    void analyzeSandboxReply(fen);
+    return true;
+  }
+
+  function exitSandbox() {
+    setSandbox(null);
+    setReviewPhase('recommendation');
+    setActiveIndex(sandbox?.originIndex ?? activeIndex);
   }
 
   return (
@@ -338,12 +485,24 @@ function App() {
           <div className="top-actions">
             <button
               type="button"
-              className="icon-button"
-              onClick={() => setOrientation((current) => (current === 'white' ? 'black' : 'white'))}
+              className="command"
+              onClick={flipBoard}
               aria-label="Flip board"
               title="Flip board"
             >
               <RotateCcw size={18} />
+              Flip
+            </button>
+            <button
+              type="button"
+              className={`command ${settingsOpen ? 'active' : ''}`}
+              onClick={() => setSettingsOpen((current) => !current)}
+              aria-expanded={settingsOpen}
+              aria-label="Toggle settings"
+              title="Settings"
+            >
+              <SlidersHorizontal size={18} />
+              Settings
             </button>
             {isAnalyzing ? (
               <button type="button" className="command danger" onClick={stopReview}>
@@ -359,81 +518,92 @@ function App() {
           </div>
         </header>
 
-        <div className="workspace-grid">
-          <aside className="input-panel" aria-label="PGN input">
-            <details className="pgn-drawer">
-              <summary>
-                <span className="panel-header">
-                  <ClipboardPaste size={18} />
-                  <span>PGN source</span>
-                </span>
-                <ChevronRight size={17} />
-              </summary>
-              <textarea
-                value={pgn}
-                onChange={(event) => {
-                  setPgn(event.target.value);
-                  setSourceInfo(null);
-                }}
-                spellCheck={false}
-                aria-label="PGN or Chess.com URL"
-              />
-            </details>
-            <div className="url-import-row">
-              <label htmlFor="chesscom-username">Chess.com user</label>
-              <input
-                id="chesscom-username"
-                type="text"
-                value={chessComUsername}
-                onChange={(event) => updateChessComUsername(event.target.value)}
-                placeholder="needed for URL import"
-                disabled={isAnalyzing}
-              />
-            </div>
-            <div className="control-row">
-              <label htmlFor="depth">Depth {depth}</label>
-              <input
-                id="depth"
-                type="range"
-                min="6"
-                max="14"
-                value={depth}
-                onChange={(event) => setDepth(Number(event.target.value))}
-                disabled={isAnalyzing}
-              />
-            </div>
-            <div className="button-row">
-              <button
-                type="button"
-                className="command"
-                onClick={() => {
-                  setPgn(samplePgn);
-                  setSourceInfo(null);
-                }}
-              >
-                <Sparkles size={17} />
-                Sample
-              </button>
-              <button type="button" className="command primary" onClick={() => void runReview()} disabled={isAnalyzing}>
-                <Activity size={17} />
-                Review
-              </button>
-            </div>
-            <div className="status-block">
-              <div className="status-line">
-                <span>{status}</span>
-                <strong>{progress}%</strong>
+        <div className={`workspace-grid ${settingsOpen ? 'settings-open' : ''}`}>
+          {settingsOpen ? (
+            <aside className="input-panel" aria-label="Settings and PGN input">
+              <details className="pgn-drawer">
+                <summary>
+                  <span className="panel-header">
+                    <ClipboardPaste size={18} />
+                    <span>PGN source</span>
+                  </span>
+                  <ChevronRight size={17} />
+                </summary>
+                <textarea
+                  value={pgn}
+                  onChange={(event) => {
+                    setPgn(event.target.value);
+                    setSourceInfo(null);
+                  }}
+                  spellCheck={false}
+                  aria-label="PGN or Chess.com URL"
+                />
+              </details>
+              <div className="url-import-row">
+                <label htmlFor="chesscom-username">Chess.com user</label>
+                <input
+                  id="chesscom-username"
+                  type="text"
+                  value={chessComUsername}
+                  onChange={(event) => updateChessComUsername(event.target.value)}
+                  placeholder="needed for URL import"
+                  disabled={isAnalyzing}
+                />
               </div>
-              <div className="progress-track" aria-hidden="true">
-                <span style={{ width: `${progress}%` }} />
+              <div className="control-row">
+                <label htmlFor="depth">Depth {depth}</label>
+                <input
+                  id="depth"
+                  type="range"
+                  min="6"
+                  max="14"
+                  value={depth}
+                  onChange={(event) => setDepth(Number(event.target.value))}
+                  disabled={isAnalyzing}
+                />
               </div>
-              {error ? <p className="error-text">{error}</p> : null}
-            </div>
-          </aside>
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="command"
+                  onClick={() => {
+                    setPgn(samplePgn);
+                    setSourceInfo(null);
+                  }}
+                >
+                  <Sparkles size={17} />
+                  Sample
+                </button>
+                <button type="button" className="command primary" onClick={() => void runReview()} disabled={isAnalyzing}>
+                  <Activity size={17} />
+                  Review
+                </button>
+              </div>
+              <div className="status-block">
+                <div className="status-line">
+                  <span>{status}</span>
+                  <strong>{progress}%</strong>
+                </div>
+                <div className="progress-track" aria-hidden="true">
+                  <span style={{ width: `${progress}%` }} />
+                </div>
+                {error ? <p className="error-text">{error}</p> : null}
+              </div>
+            </aside>
+          ) : null}
 
           <section className="board-panel" aria-label="Board">
+            {sandbox ? (
+              <div className="sandbox-banner">
+                <span>{sandbox.status}</span>
+                <button type="button" className="command" onClick={exitSandbox}>
+                  Back to game
+                </button>
+              </div>
+            ) : null}
             <PlayerStrip
-              side="black"
+              side={topSide}
+              position="top"
               summary={summary}
               activeIndex={activeIndex}
             />
@@ -444,11 +614,12 @@ function App() {
                   id: 'review-board',
                   position: boardFen,
                   boardOrientation: orientation,
-                  allowDragging: false,
+                  allowDragging: Boolean(sandbox),
                   allowDrawingArrows: false,
                   showAnimations: true,
                   arrows,
                   squareStyles,
+                  onPieceDrop: dropSandboxPiece,
                   boardStyle: {
                     borderRadius: '8px',
                     boxShadow: '0 20px 60px rgba(17, 24, 39, 0.24)',
@@ -461,7 +632,8 @@ function App() {
               />
             </div>
             <PlayerStrip
-              side="white"
+              side={bottomSide}
+              position="bottom"
               summary={summary}
               activeIndex={activeIndex}
             />
@@ -527,6 +699,7 @@ function App() {
               move={activeMove}
               canGoNext={Boolean(summary?.moves.length && activeIndex < summary.moves.length - 1)}
               onNext={() => step(1)}
+              onTryBest={tryBestMove}
             />
             <EvalGraph
               moves={summary?.moves ?? []}
@@ -555,10 +728,12 @@ function App() {
 
 function PlayerStrip({
   side,
+  position,
   summary,
   activeIndex,
 }: {
   side: 'white' | 'black';
+  position: 'top' | 'bottom';
   summary: ReviewSummary | null;
   activeIndex: number;
 }) {
@@ -568,7 +743,7 @@ function PlayerStrip({
   const isActive = summary?.moves[activeIndex]?.color === (side === 'white' ? 'w' : 'b');
 
   return (
-    <div className={`player-strip ${side} ${isActive ? 'active' : ''}`}>
+    <div className={`player-strip ${side} ${position} ${isActive ? 'active' : ''}`}>
       <div className="player-avatar" aria-hidden="true">
         {side === 'white' ? '♙' : '♟'}
       </div>
@@ -660,10 +835,12 @@ function MoveDetail({
   move,
   canGoNext,
   onNext,
+  onTryBest,
 }: {
   move: ReviewMove | null;
   canGoNext: boolean;
   onNext: () => void;
+  onTryBest: (move: ReviewMove) => void;
 }) {
   if (!move) {
     return (
@@ -697,10 +874,17 @@ function MoveDetail({
       </div>
       <p>{move.note}</p>
       <div className="review-actions">
-        <div className="best-callout">
-          <Target size={17} />
-          {bestIsPlayed ? 'Engine liked this move' : `Try ${move.bestMoveSan}`}
-        </div>
+        {bestIsPlayed ? (
+          <div className="best-callout">
+            <Target size={17} />
+            Engine liked this move
+          </div>
+        ) : (
+          <button type="button" className="best-callout" onClick={() => onTryBest(move)}>
+            <Target size={17} />
+            Try {move.bestMoveSan}
+          </button>
+        )}
         <button type="button" className="command primary" onClick={onNext} disabled={!canGoNext}>
           <ChevronRight size={18} />
           Next
@@ -872,6 +1056,29 @@ function formatTimeControl(timeControl?: string) {
   if (!Number.isFinite(seconds)) return timeControl;
   const label = `${Math.floor(seconds / 60)} min`;
   return increment ? `${label} + ${increment}s` : label;
+}
+
+function detectReviewUsername(username: string, sourceInfo: ChessComImportResult | null) {
+  const explicit = normalizeUsername(username);
+  if (explicit) return explicit;
+
+  const archiveUser = sourceInfo?.extractionMethod.match(
+    /Chess\.com public archive\s+([A-Za-z0-9_-]{3,25})\s+\d{4}\//i,
+  )?.[1];
+
+  return archiveUser ? normalizeUsername(archiveUser) : '';
+}
+
+function normalizeUsername(value: string) {
+  return value.trim().replace(/^@/, '').toLowerCase();
+}
+
+function safeMove(game: Chess, move: { from: string; to: string; promotion?: string }) {
+  try {
+    return game.move(move);
+  } catch {
+    return null;
+  }
 }
 
 function pairMoves(moves: ReviewMove[]) {
