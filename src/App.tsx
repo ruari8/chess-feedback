@@ -78,9 +78,14 @@ const classificationTone: Record<MoveClassification, string> = {
   'missed mate': 'blunder',
 };
 
+const defaultActualArrowColor = '#f0a000';
+const defaultBestArrowColor = '#2563eb';
+const actualArrowColorKey = 'chess-feedback:actual-arrow-color';
+const bestArrowColorKey = 'chess-feedback:best-arrow-color';
+
 const reviewArrowOptions = {
-  color: '#f0a000',
-  secondaryColor: '#2563eb',
+  color: defaultActualArrowColor,
+  secondaryColor: defaultBestArrowColor,
   tertiaryColor: '#ff4d4d',
   arrowLengthReducerDenominator: 7,
   sameTargetArrowLengthReducerDenominator: 4,
@@ -90,9 +95,6 @@ const reviewArrowOptions = {
   activeOpacity: 0.88,
   arrowStartOffset: 0.12,
 };
-
-const actualArrowColor = '#f0a000';
-const bestArrowColor = '#2563eb';
 
 function ClassificationIcon({ classification }: { classification: MoveClassification }) {
   if (classification === 'book') return <BookOpen size={18} />;
@@ -136,6 +138,12 @@ function App() {
   const [manualOrientation, setManualOrientation] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sandbox, setSandbox] = useState<SandboxState | null>(null);
+  const [actualArrowColor, setActualArrowColor] = useState(
+    () => window.localStorage.getItem(actualArrowColorKey) ?? defaultActualArrowColor,
+  );
+  const [bestArrowColor, setBestArrowColor] = useState(
+    () => window.localStorage.getItem(bestArrowColorKey) ?? defaultBestArrowColor,
+  );
   const [status, setStatus] = useState('Ready');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +153,14 @@ function App() {
   const autoStartedRef = useRef(false);
 
   const activeMove = summary?.moves[activeIndex] ?? null;
+  const arrowOptions = useMemo(
+    () => ({
+      ...reviewArrowOptions,
+      color: actualArrowColor,
+      secondaryColor: bestArrowColor,
+    }),
+    [actualArrowColor, bestArrowColor],
+  );
   const sandboxReplyArrow = useMemo<Arrow | null>(
     () =>
       sandbox?.replyMove && sandbox.replyMove.length >= 4
@@ -154,7 +170,7 @@ function App() {
             color: bestArrowColor,
           }
         : null,
-    [sandbox?.replyMove],
+    [bestArrowColor, sandbox?.replyMove],
   );
   const boardFen =
     sandbox?.fen ??
@@ -193,18 +209,18 @@ function App() {
           }
         : null;
     return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
-  }, [activeMove, reviewPhase, sandbox, sandboxReplyArrow]);
+  }, [activeMove, actualArrowColor, bestArrowColor, reviewPhase, sandbox, sandboxReplyArrow]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
     if (sandboxReplyArrow) {
       return {
         [sandboxReplyArrow.startSquare]: {
-          background: 'linear-gradient(135deg, rgba(37,99,235,.46), rgba(37,99,235,.18))',
-          boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.72)',
+          background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
+          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
         },
         [sandboxReplyArrow.endSquare]: {
-          background: 'linear-gradient(135deg, rgba(37,99,235,.58), rgba(37,99,235,.24))',
-          boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.82)',
+          background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
+          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
         },
       };
     }
@@ -228,12 +244,12 @@ function App() {
       activeMove.bestMove !== actualUci
     ) {
       styles[activeMove.bestMove.slice(0, 2)] = {
-        background: 'linear-gradient(135deg, rgba(37,99,235,.46), rgba(37,99,235,.18))',
-        boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.72)',
+        background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
+        boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
       };
       styles[activeMove.bestMove.slice(2, 4)] = {
-        background: 'linear-gradient(135deg, rgba(37,99,235,.58), rgba(37,99,235,.24))',
-        boxShadow: 'inset 0 0 0 3px rgba(20, 47, 120, 0.82)',
+        background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
+        boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
       };
     }
 
@@ -380,6 +396,21 @@ function App() {
   function updateChessComUsername(value: string) {
     setChessComUsername(value);
     window.localStorage.setItem('chess-feedback:chess-com-username', value.trim().replace(/^@/, ''));
+  }
+
+  function updateActualArrowColor(value: string) {
+    setActualArrowColor(value);
+    window.localStorage.setItem(actualArrowColorKey, value);
+  }
+
+  function updateBestArrowColor(value: string) {
+    setBestArrowColor(value);
+    window.localStorage.setItem(bestArrowColorKey, value);
+  }
+
+  function resetArrowColors() {
+    updateActualArrowColor(defaultActualArrowColor);
+    updateBestArrowColor(defaultBestArrowColor);
   }
 
   function stopReview() {
@@ -584,6 +615,29 @@ function App() {
                   disabled={isAnalyzing}
                 />
               </div>
+              <div className="color-settings" aria-label="Arrow colors">
+                <label htmlFor="actual-arrow-color">
+                  <span>Played arrow</span>
+                  <input
+                    id="actual-arrow-color"
+                    type="color"
+                    value={actualArrowColor}
+                    onChange={(event) => updateActualArrowColor(event.target.value)}
+                  />
+                </label>
+                <label htmlFor="best-arrow-color">
+                  <span>Engine arrow</span>
+                  <input
+                    id="best-arrow-color"
+                    type="color"
+                    value={bestArrowColor}
+                    onChange={(event) => updateBestArrowColor(event.target.value)}
+                  />
+                </label>
+                <button type="button" className="reset-colors" onClick={resetArrowColors}>
+                  Reset colours
+                </button>
+              </div>
               <div className="button-row">
                 <button
                   type="button"
@@ -640,7 +694,7 @@ function App() {
                   allowDrawingArrows: false,
                   showAnimations: true,
                   arrows,
-                  arrowOptions: reviewArrowOptions,
+                  arrowOptions,
                   squareStyles,
                   onPieceDrop: dropSandboxPiece,
                   boardStyle: {
