@@ -30,10 +30,10 @@ The app uses threaded Stockfish WASM when the browser exposes `SharedArrayBuffer
 1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
 3. Click **Load unpacked**.
-4. Select:
+4. Select the `extension` folder inside this repo:
 
 ```text
-/Users/ruari/Documents/Startups/chess-feedback/extension
+chess-feedback/extension
 ```
 
 By default the extension opens `https://chess.ruari.dev`. For local development, open the extension popup and change **Review app URL** to `http://127.0.0.1:5173`.
@@ -49,6 +49,8 @@ npm run package:extension
 ```
 
 Chrome's **Load unpacked** still wants the `/extension` folder during local development; the zip is mainly for transport/backups.
+
+The extension is not published in the Chrome Web Store yet. For now, clone this repo and use **Load unpacked**.
 
 ## Build
 
@@ -145,3 +147,7 @@ The payload shape is:
 - Default depth is 8, which keeps review speed reasonable on a laptop. Increase it for stronger but slower analysis.
 - Full-game review is local: PGNs and engine analysis do not leave the browser.
 - The accuracy number is an approximation from centipawn loss, not a clone of Chess.com's private formula.
+
+## License
+
+MIT

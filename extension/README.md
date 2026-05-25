@@ -10,8 +10,10 @@ This extension sends the current Chess.com game to the Chess Feedback review app
 4. Choose this folder:
 
 ```text
-/Users/ruari/Documents/Startups/chess-feedback/extension
+chess-feedback/extension
 ```
+
+The extension is not published in the Chrome Web Store yet. For now, clone the repo and install it with **Load unpacked**.
 
 ## Use
 
