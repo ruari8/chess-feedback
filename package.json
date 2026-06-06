@@ -1,12 +1,23 @@
 {
   "name": "chess-feedback",
   "private": true,
+  "description": "A local Chess.com post-game review app powered by browser Stockfish.",
   "version": "0.0.0",
+  "license": "MIT",
+  "homepage": "https://chess.ruari.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ruari8/chess-feedback.git"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "npm run check:extension",
     "preview": "vite preview",
     "check:extension": "node --check extension/background.js && node --check extension/content-script.js && node --check extension/popup.js && node -e \"JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8')); console.log('manifest ok')\" && node extension/test-extension.mjs",
     "package:extension": "node scripts/package-extension.mjs",
