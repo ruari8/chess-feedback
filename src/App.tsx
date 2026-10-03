@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { Chessboard, type Arrow } from 'react-chessboard';
+import { Chessboard, defaultArrowOptions, type Arrow } from 'react-chessboard';
 import {
   Activity,
   ChevronLeft,
@@ -66,9 +66,7 @@ const usernameKey = 'chess-feedback:chess-com-username';
 const depthKey = 'chess-feedback:depth';
 
 const arrowOptions = {
-  color: defaultActualArrowColor,
-  secondaryColor: defaultBestArrowColor,
-  tertiaryColor: '#ff4d4d',
+  ...defaultArrowOptions,
   arrowLengthReducerDenominator: 7,
   sameTargetArrowLengthReducerDenominator: 4,
   arrowWidthDenominator: 5.4,
@@ -864,7 +862,13 @@ function App() {
                     showAnimations: true,
                     animationDurationInMs: 180,
                     arrows,
-                    arrowOptions: { ...arrowOptions, color: actualArrowColor, secondaryColor: bestArrowColor },
+                    arrowOptions: {
+                      ...arrowOptions,
+                      // Colours for arrows you draw yourself with right-click drag.
+                      colors: { ...arrowOptions.colors, default: actualArrowColor, shift: bestArrowColor },
+                      color: actualArrowColor,
+                      secondaryColor: bestArrowColor,
+                    },
                     squareStyles,
                     onPieceDrop: ({ sourceSquare, targetSquare }) =>
                       targetSquare ? playFromBoard(sourceSquare, targetSquare) : false,
