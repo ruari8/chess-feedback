@@ -17,7 +17,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "npm run check:extension",
+    "test": "vitest run && npm run check:extension",
     "preview": "vite preview",
     "check:extension": "node --check extension/background.js && node --check extension/content-script.js && node --check extension/popup.js && node -e \"JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8')); console.log('manifest ok')\" && node extension/test-extension.mjs",
     "package:extension": "node scripts/package-extension.mjs",
@@ -28,9 +28,7 @@
     "lucide-react": "^1.16.0",
     "react": "^19.2.6",
     "react-chessboard": "^5.10.0",
-    "react-dom": "^19.2.6",
-    "stockfish.js": "^10.0.2",
-    "stockfish.wasm": "^0.10.0"
+    "react-dom": "^19.2.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -44,6 +42,7 @@
     "globals": "^17.6.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12"
+    "vite": "^8.0.12",
+    "vitest": "^3.2.7"
   }
 }

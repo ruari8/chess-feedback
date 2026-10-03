@@ -11,15 +11,17 @@ Live app: [chess.ruari.dev](https://chess.ruari.dev)
 ## What It Does
 
 - Reviews a pasted PGN or a Chess.com game URL.
-- Runs Stockfish locally in the browser using threaded WASM when the page has the right COOP/COEP headers.
-- Falls back to a single-thread Stockfish worker when threaded WASM is not available.
-- Classifies each move as book, best, good, inaccuracy, mistake, blunder, or missed mate.
-- Shows actual move and best-move arrows on a review board.
-- Estimates per-side accuracy from centipawn loss.
-- Includes an analysis sandbox so you can play the recommended move or try your own continuation.
+- Runs Stockfish 19 (lite NNUE) in the browser, multi-threaded when the page has COOP/COEP headers and single-threaded otherwise.
+- Classifies each move (book, best, great, excellent, good, inaccuracy, mistake, blunder, missed mate) from the drop in winning chances, using Chess.com's published thresholds and Lichess' win-probability and accuracy formulas.
+- Explains bad moves: what the opponent's punishing reply is, whether it hangs material or allows mate, and what was better.
+- **Opening insight:** names the opening from the Lichess openings database, shows where theory ended and who left it, and for each of your opening moves lists the main theory alternatives with engine evals from your side. Click one to play it out.
+- **Practice mode:** replays the positions where you went wrong and asks you to find a better move, with hints, engine checks of your attempts, and a first-try score.
+- **Explore mode:** drag or click pieces from any position to try your own line. Live analysis shows the top three engine lines, an eval bar, and how your move compares with the one played in the game.
+- Keyboard: ← → step, Home/End, F flips, Esc returns to the game.
+- Saves finished reviews in the browser so reopening a game is instant.
 - Ships with an unpacked Chrome extension that can pull the current Chess.com game into the review app.
 
-The scoring is intentionally approximate. It is a practical learning tool, not a clone of Chess.com's private review model.
+The scoring is a practical approximation, not a clone of Chess.com's private review model.
 
 ## Daily Workflow
 
@@ -58,7 +60,7 @@ npm run build
 npm run preview
 ```
 
-`npm test` runs the extension behavior checks. They cover the Chess.com extraction fallbacks, public archive matching, URL payload handoff, and configured review URL fallback behavior.
+`npm test` runs the unit tests (engine queue, move classification, opening book) and the extension behavior checks. The extension checks cover the Chess.com extraction fallbacks, public archive matching, URL payload handoff, and configured review URL fallback behavior.
 
 ## Chrome Extension
 
@@ -145,10 +147,15 @@ docker compose -f compose.caddy.yaml up -d --build
 
 ## Current Limits
 
-- Review quality depends on the configured engine depth. The default is depth 8 because it is quick enough to use after normal games.
-- Move classification and accuracy are heuristics based on Stockfish centipawn loss.
+- Review quality depends on the configured engine depth (default 12, adjustable under **Game**).
+- Opening names and theory come from the Lichess openings list, so "theory" means named opening lines, not a full games database.
 - The extension depends on Chess.com's page structure, so selectors may need updating if their UI changes.
 - The extension is currently unpacked-only.
+
+## Data and Licences
+
+- Stockfish.js 19 (`public/engine/`) is GPLv3; see `public/engine/COPYING.txt`.
+- Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). Rebuild `public/openings.json` from `data/openings/*.tsv` with `node scripts/build-openings.mjs`.
 
 ## License
 

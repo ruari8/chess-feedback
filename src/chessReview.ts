@@ -1,21 +1,10 @@
 import { Chess, type Move } from 'chess.js';
+import type { EngineAnalysis, EngineScore } from './engine';
 
-export type EngineScore =
-  | { type: 'cp'; value: number }
-  | { type: 'mate'; value: number };
-
-export type EngineAnalysis = {
-  fen: string;
-  bestMove: string;
-  ponder?: string;
-  score: EngineScore | null;
-  depth: number;
-  pv: string[];
-};
+export type Color = 'w' | 'b';
 
 export type MoveClassification =
   | 'book'
-  | 'brilliant'
   | 'best'
   | 'great'
   | 'excellent'
@@ -28,22 +17,28 @@ export type MoveClassification =
 export type ReviewMove = {
   ply: number;
   moveNumber: number;
-  color: 'w' | 'b';
+  color: Color;
   san: string;
-  lan: string;
+  uci: string;
   from: string;
   to: string;
   before: string;
   after: string;
   bestMove: string;
   bestMoveSan: string;
+  /** Engine's best line from the position before the move, in SAN. */
+  bestLine: string[];
+  /** The opponent's best reply after the move that was played, in SAN. */
+  reply?: string;
+  /** Evaluations in centipawns from White's point of view. */
   evalBefore: number | null;
   evalAfter: number | null;
-  loss: number;
+  /** Winning chances (0-100) for the player who moved. */
+  winBefore: number;
+  winAfter: number;
   classification: MoveClassification;
   note: string;
   depth: number;
-  pv: string[];
   clockAfter?: string;
 };
 
@@ -54,19 +49,24 @@ export type ParsedGame = {
   moveClocks: string[];
 };
 
-export type ReviewSummary = {
-  moves: ReviewMove[];
-  whiteAccuracy: number;
-  blackAccuracy: number;
+export type SideStats = {
+  accuracy: number;
   counts: Record<MoveClassification, number>;
+};
+
+export type ReviewSummary = {
+  white: SideStats;
+  black: SideStats;
   result: string;
-  white: string;
-  black: string;
-  whiteElo?: string;
-  blackElo?: string;
-  opening?: string;
-  eco?: string;
-  timeControl?: string;
+};
+
+const pieceNames: Record<string, string> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
 };
 
 export function parsePgn(pgn: string): ParsedGame {
@@ -89,6 +89,34 @@ export function parsePgn(pgn: string): ParsedGame {
   };
 }
 
+/** Lichess' win-probability curve: centipawns (side to move) to 0-100. */
+export function winChance(cp: number): number {
+  const clamped = Math.max(-1000, Math.min(1000, cp));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamped)) - 1);
+}
+
+/** Converts an engine score into centipawns from White's point of view. Mates map to ±100000 minus distance. */
+export function scoreToWhiteCp(score: EngineScore | undefined, fen: string): number | null {
+  if (!score) return null;
+  const turn = sideToMove(fen);
+
+  let fromSideToMove: number;
+  if (score.type === 'mate') {
+    // "mate 0" means the side to move is already mated.
+    const sign = score.value > 0 ? 1 : -1;
+    fromSideToMove = sign * (100000 - Math.min(Math.abs(score.value), 1000));
+  } else {
+    fromSideToMove = score.value;
+  }
+
+  return turn === 'w' ? fromSideToMove : -fromSideToMove;
+}
+
+export function winChanceFor(color: Color, whiteCp: number | null): number {
+  if (whiteCp === null) return 50;
+  return winChance(color === 'w' ? whiteCp : -whiteCp);
+}
+
 export function classifyMove(params: {
   ply: number;
   move: Move;
@@ -98,101 +126,257 @@ export function classifyMove(params: {
   bookMove?: boolean;
 }): ReviewMove {
   const { ply, move, before, after, clockAfter, bookMove = false } = params;
-  const evalBefore = scoreToWhiteCp(before.score, sideToMove(before.fen));
-  const evalAfter = scoreToWhiteCp(after.score, sideToMove(after.fen));
-  const loss = calculateLoss(move.color, evalBefore, evalAfter);
-  const bestMoveSan = uciToSan(move.before, before.bestMove);
-  const actualUci = moveToUci(move);
-  const classification = chooseClassification({
-    actualUci,
-    bestMove: before.bestMove,
-    loss,
-    move,
-    evalBefore,
-    evalAfter,
-    bookMove,
-  });
+  const mover = move.color;
+  const uci = moveToUci(move);
+  const bestLine = before.lines[0];
+  const bestMove = before.bestMove || bestLine?.pv[0] || '';
+  const evalBefore = scoreToWhiteCp(bestLine?.score, before.fen);
+  const evalAfter = afterEval(move, after);
+  const winBefore = winChanceFor(mover, evalBefore);
+  const winAfter = winChanceFor(mover, evalAfter);
+  const loss = Math.max(0, winBefore - winAfter);
+  const isBest = uci === bestMove;
 
-  return {
+  let classification: MoveClassification;
+  if (bookMove) classification = 'book';
+  else if (hadMate(mover, evalBefore) && !hadMate(mover, evalAfter) && winAfter < 90) classification = 'missed mate';
+  else if (isBest || loss < 1) classification = isOnlyMove(before, mover) && isBest ? 'great' : 'best';
+  else if (loss < 2) classification = 'excellent';
+  else if (loss < 5) classification = 'good';
+  else if (loss < 10) classification = 'inaccuracy';
+  else if (loss < 20) classification = 'mistake';
+  else classification = 'blunder';
+
+  const bestMoveSan = uciToSan(move.before, bestMove);
+  const replyUci = after.lines[0]?.pv[0] ?? after.bestMove;
+  const reply = replyUci ? uciToSan(move.after, replyUci) : undefined;
+
+  const review: ReviewMove = {
     ply,
-    moveNumber: fullMoveNumber(move),
-    color: move.color,
+    moveNumber: fullMoveNumber(move.before),
+    color: mover,
     san: move.san,
-    lan: move.lan,
+    uci,
     from: move.from,
     to: move.to,
     before: move.before,
     after: move.after,
-    bestMove: before.bestMove,
+    bestMove,
     bestMoveSan,
+    bestLine: pvToSan(move.before, bestLine?.pv ?? [], 8),
+    reply,
     evalBefore,
     evalAfter,
-    loss,
+    winBefore,
+    winAfter,
     classification,
-    note: feedbackFor(classification, move, bestMoveSan, loss),
+    note: '',
     depth: Math.max(before.depth, after.depth),
-    pv: before.pv,
     clockAfter,
+  };
+
+  review.note = explainMove(review, after);
+  return review;
+}
+
+function afterEval(move: Move, after: EngineAnalysis): number | null {
+  const game = new Chess(move.after);
+  if (game.isCheckmate()) return move.color === 'w' ? 100000 : -100000;
+  if (game.isDraw() || game.isStalemate()) return 0;
+  return scoreToWhiteCp(after.lines[0]?.score, after.fen);
+}
+
+function hadMate(color: Color, whiteCp: number | null): boolean {
+  if (whiteCp === null || Math.abs(whiteCp) < 90000) return false;
+  return color === 'w' ? whiteCp > 0 : whiteCp < 0;
+}
+
+/** True when the best move is the only one that keeps the position. */
+function isOnlyMove(before: EngineAnalysis, mover: Color): boolean {
+  const [first, second] = before.lines;
+  if (!first || !second) return false;
+  const best = winChanceFor(mover, scoreToWhiteCp(first.score, before.fen));
+  const next = winChanceFor(mover, scoreToWhiteCp(second.score, before.fen));
+  return best - next >= 20 && best < 97;
+}
+
+export function explainMove(move: ReviewMove, after?: EngineAnalysis): string {
+  const you = move.color === 'w' ? 'White' : 'Black';
+  const swing = `Winning chances went from ${Math.round(move.winBefore)}% to ${Math.round(move.winAfter)}%.`;
+  const better = move.bestMoveSan && move.bestMoveSan !== move.san ? betterMoveText(move) : '';
+  const threat = threatText(move, after);
+
+  switch (move.classification) {
+    case 'book':
+      return `${move.san} is opening theory.`;
+    case 'great':
+      return `${move.san} was the only good move here. Everything else lost ground.`;
+    case 'best':
+      return `${move.san} was the engine's top choice.`;
+    case 'excellent':
+      return `${move.san} is nearly as good as the top move${better ? ` (${move.bestMoveSan})` : ''}.`;
+    case 'good':
+      return `${move.san} is fine, but ${move.bestMoveSan} was a little more precise.`;
+    case 'missed mate':
+      return `${you} had a forced mate starting with ${move.bestMoveSan}. ${move.san} let it slip.`;
+    default:
+      return [threat, swing, better].filter(Boolean).join(' ');
+  }
+}
+
+function betterMoveText(move: ReviewMove): string {
+  const captured = capturedBy(move.before, move.bestMove);
+  const capture = captured ? `, winning the ${captured}` : '';
+  return `Better was ${move.bestMoveSan}${capture}.`;
+}
+
+function threatText(move: ReviewMove, after?: EngineAnalysis): string {
+  if (!move.reply) return '';
+  const score = after?.lines[0]?.score;
+  if (score?.type === 'mate' && score.value > 0) {
+    return `${move.san} allows mate in ${score.value}, starting with ${move.reply}.`;
+  }
+
+  const replyUci = after?.lines[0]?.pv[0];
+  const captured = replyUci ? capturedBy(move.after, replyUci) : null;
+  if (captured && captured !== 'pawn') {
+    return `${move.san} allows ${move.reply}, which takes the ${captured}.`;
+  }
+
+  if (move.classification === 'inaccuracy') return '';
+  return `After ${move.san}, ${move.reply} is the strong reply.`;
+}
+
+function capturedBy(fen: string, uci: string): string | null {
+  if (!uci || uci.length < 4) return null;
+  try {
+    const game = new Chess(fen);
+    const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    return move.captured ? pieceNames[move.captured] : null;
+  } catch {
+    return null;
+  }
+}
+
+export function summarizeReview(parsed: ParsedGame, moves: ReviewMove[]): ReviewSummary {
+  return {
+    white: sideStats(moves.filter((move) => move.color === 'w')),
+    black: sideStats(moves.filter((move) => move.color === 'b')),
+    result: parsed.headers.Result ?? '*',
   };
 }
 
-export function summarizeReview(
-  parsed: ParsedGame,
-  moves: ReviewMove[],
-): ReviewSummary {
-  const counts = makeEmptyCounts();
+function sideStats(moves: ReviewMove[]): SideStats {
+  const counts = emptyCounts();
   moves.forEach((move) => {
     counts[move.classification] += 1;
   });
 
-  const whiteMoves = moves.filter((move) => move.color === 'w');
-  const blackMoves = moves.filter((move) => move.color === 'b');
-
   return {
-    moves,
-    whiteAccuracy: calculateAccuracy(whiteMoves),
-    blackAccuracy: calculateAccuracy(blackMoves),
+    accuracy: moves.length
+      ? Number((moves.reduce((sum, move) => sum + moveAccuracy(move), 0) / moves.length).toFixed(1))
+      : 0,
     counts,
-    result: parsed.headers.Result ?? '*',
-    white: parsed.headers.White ?? 'White',
-    black: parsed.headers.Black ?? 'Black',
-    whiteElo: parsed.headers.WhiteElo,
-    blackElo: parsed.headers.BlackElo,
-    opening: openingName(parsed.headers),
-    eco: parsed.headers.ECO,
-    timeControl: parsed.headers.TimeControl,
   };
 }
 
-export function isKnownBookMove(sequence: string[]): boolean {
-  return knownBookLines.has(sequence.join(' '));
+/** Lichess' per-move accuracy from the drop in winning chances. */
+export function moveAccuracy(move: Pick<ReviewMove, 'winBefore' | 'winAfter'>): number {
+  const loss = Math.max(0, move.winBefore - move.winAfter);
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+}
+
+export function emptyCounts(): Record<MoveClassification, number> {
+  return {
+    book: 0,
+    best: 0,
+    great: 0,
+    excellent: 0,
+    good: 0,
+    inaccuracy: 0,
+    mistake: 0,
+    blunder: 0,
+    'missed mate': 0,
+  };
+}
+
+export function isMistake(move: ReviewMove): boolean {
+  return (
+    move.classification === 'mistake' ||
+    move.classification === 'blunder' ||
+    move.classification === 'missed mate'
+  );
 }
 
 export function scoreLabel(cp: number | null): string {
-  if (cp === null) return 'n/a';
-  if (Math.abs(cp) >= 90000) return cp > 0 ? 'M' : '-M';
+  if (cp === null) return '–';
+  if (Math.abs(cp) >= 90000) {
+    const distance = 100000 - Math.abs(cp);
+    if (distance === 0) return '#';
+    return `${cp > 0 ? '' : '-'}M${distance}`;
+  }
   const pawns = cp / 100;
   return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
 }
 
-export function moveToUci(move: Move): string {
+export function moveToUci(move: Pick<Move, 'from' | 'to' | 'promotion'>): string {
   return `${move.from}${move.to}${move.promotion ?? ''}`;
 }
 
 export function uciToSan(fen: string, uci: string): string {
-  if (!uci || uci === '(none)') return 'none';
+  if (!uci || uci === '(none)') return '';
 
   try {
     const game = new Chess(fen);
-    const move = game.move({
-      from: uci.slice(0, 2),
-      to: uci.slice(2, 4),
-      promotion: uci.slice(4, 5) || undefined,
-    });
-    return move.san;
+    return game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
   } catch {
     return uci;
   }
+}
+
+/** Converts a UCI principal variation into SAN, stopping at the first illegal move. */
+export function pvToSan(fen: string, pv: string[], limit = pv.length): string[] {
+  const game = new Chess(fen);
+  const sans: string[] = [];
+
+  for (const uci of pv.slice(0, limit)) {
+    try {
+      sans.push(game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san);
+    } catch {
+      break;
+    }
+  }
+
+  return sans;
+}
+
+/** "12." for White's move 12, "12..." for Black's. */
+export function moveLabel(fen: string, san: string): string {
+  const number = fullMoveNumber(fen);
+  return `${number}${sideToMove(fen) === 'w' ? '.' : '...'}${san}`;
+}
+
+/** Formats a SAN line with move numbers, e.g. "12...Nf6 13.Bg5 h6". */
+export function formatLine(fen: string, sans: string[]): string {
+  let number = fullMoveNumber(fen);
+  let turn = sideToMove(fen);
+
+  return sans
+    .map((san, index) => {
+      const prefix = turn === 'w' ? `${number}.` : index === 0 ? `${number}...` : '';
+      if (turn === 'b') number += 1;
+      turn = turn === 'w' ? 'b' : 'w';
+      return `${prefix}${san}`;
+    })
+    .join(' ');
+}
+
+export function sideToMove(fen: string): Color {
+  return fen.split(' ')[1] === 'b' ? 'b' : 'w';
+}
+
+export function fullMoveNumber(fen: string): number {
+  return Number(fen.split(' ')[5] || '1');
 }
 
 function cleanHeaders(headers: Record<string, string | null>): Record<string, string> {
@@ -208,7 +392,7 @@ function extractClockComments(pgn: string): string[] {
   return Array.from(pgn.matchAll(/\{\s*\[%clk\s+([^\]\s]+)\]\s*\}/g)).map((match) => match[1]);
 }
 
-function openingName(headers: Record<string, string>): string | undefined {
+export function openingNameFromHeaders(headers: Record<string, string>): string | undefined {
   if (headers.Opening) return headers.Opening;
   const ecoUrl = headers.ECOUrl;
   if (!ecoUrl) return undefined;
@@ -220,161 +404,3 @@ function openingName(headers: Record<string, string>): string | undefined {
     return undefined;
   }
 }
-
-function sideToMove(fen: string): 'w' | 'b' {
-  return fen.split(' ')[1] === 'b' ? 'b' : 'w';
-}
-
-function scoreToWhiteCp(score: EngineScore | null, turn: 'w' | 'b'): number | null {
-  if (!score) return null;
-
-  const fromSideToMove =
-    score.type === 'mate'
-      ? Math.sign(score.value) * (100000 - Math.min(Math.abs(score.value), 1000))
-      : score.value;
-
-  return turn === 'w' ? fromSideToMove : -fromSideToMove;
-}
-
-function calculateLoss(
-  mover: 'w' | 'b',
-  evalBefore: number | null,
-  evalAfter: number | null,
-): number {
-  if (evalBefore === null || evalAfter === null) return 0;
-  const swing = mover === 'w' ? evalBefore - evalAfter : evalAfter - evalBefore;
-  return Math.max(0, Math.round(swing));
-}
-
-function chooseClassification(params: {
-  actualUci: string;
-  bestMove: string;
-  loss: number;
-  move: Move;
-  evalBefore: number | null;
-  evalAfter: number | null;
-  bookMove: boolean;
-}): MoveClassification {
-  const { actualUci, bestMove, loss, evalBefore, evalAfter, bookMove } = params;
-  const isBestMove = bestMove && actualUci === bestMove;
-
-  if (bookMove) return 'book';
-  if (isBestMove || loss <= 8) return 'best';
-  if (evalBefore !== null && Math.abs(evalBefore) > 90000 && Math.abs(evalAfter ?? 0) < 90000) {
-    return 'missed mate';
-  }
-
-  if (params.move.before === new Chess().fen() && loss <= 180) {
-    return 'book';
-  }
-
-  if (Number(params.move.before.split(' ')[5] ?? 1) <= 4 && loss <= 180) return 'good';
-  if (loss <= 18 && evalBefore !== null && evalAfter !== null && Math.abs(evalAfter - evalBefore) >= 90) {
-    return 'great';
-  }
-  if (loss <= 25) return 'excellent';
-  if (loss <= 45) return 'excellent';
-  if (loss <= 85) return 'good';
-  if (loss <= 150) return 'inaccuracy';
-  if (loss <= 300) return 'mistake';
-  return 'blunder';
-}
-
-function feedbackFor(
-  classification: MoveClassification,
-  move: Move,
-  bestMoveSan: string,
-  loss: number,
-): string {
-  const side = move.color === 'w' ? 'White' : 'Black';
-  const lossText = `${(loss / 100).toFixed(1)} pawns`;
-
-  switch (classification) {
-    case 'brilliant':
-      return `${move.san} matches the engine choice and creates concrete play.`;
-    case 'best':
-      return `${side} found the engine's first choice.`;
-    case 'great':
-      return `${move.san} was very close to the engine's preferred move.`;
-    case 'excellent':
-      return `${move.san} keeps the position almost fully intact.`;
-    case 'good':
-      return `${move.san} is playable, with only a small concession.`;
-    case 'inaccuracy':
-      return `${move.san} drifts by about ${lossText}; ${bestMoveSan} was cleaner.`;
-    case 'mistake':
-      return `${move.san} gives up about ${lossText}. Look at ${bestMoveSan}.`;
-    case 'blunder':
-      return `${move.san} changes the position sharply. ${bestMoveSan} was the engine choice.`;
-    case 'missed mate':
-      return `${side} had a mating attack available. ${bestMoveSan} was the key move.`;
-    case 'book':
-      return `${move.san} follows known opening play.`;
-    default:
-      return `${bestMoveSan} was preferred.`;
-  }
-}
-
-function fullMoveNumber(move: Move): number {
-  return Number(move.before.split(' ')[5] || '1');
-}
-
-function calculateAccuracy(moves: ReviewMove[]): number {
-  if (moves.length === 0) return 0;
-  const average = moves.reduce((sum, move) => sum + moveAccuracy(move.loss), 0) / moves.length;
-  return Number(average.toFixed(1));
-}
-
-function moveAccuracy(loss: number): number {
-  return Math.max(0, Math.min(100, 103 * Math.exp(-loss / 220) - 3));
-}
-
-function makeEmptyCounts(): Record<MoveClassification, number> {
-  return {
-    book: 0,
-    brilliant: 0,
-    best: 0,
-    great: 0,
-    excellent: 0,
-    good: 0,
-    inaccuracy: 0,
-    mistake: 0,
-    blunder: 0,
-    'missed mate': 0,
-  };
-}
-
-const knownBookLines = new Set<string>([
-  'e2e4',
-  'd2d4',
-  'c2c4',
-  'g1f3',
-  'e2e4 e7e5',
-  'e2e4 c7c5',
-  'e2e4 e7e6',
-  'e2e4 c7c6',
-  'e2e4 d7d6',
-  'e2e4 g8f6',
-  'd2d4 d7d5',
-  'd2d4 g8f6',
-  'c2c4 e7e5',
-  'c2c4 g8f6',
-  'g1f3 d7d5',
-  'g1f3 g8f6',
-  'e2e4 e7e5 g1f3',
-  'e2e4 c7c5 g1f3',
-  'e2e4 c7c6 g1f3',
-  'e2e4 e7e6 d2d4',
-  'e2e4 c7c6 d2d4',
-  'e2e4 e7e5 g1f3 b8c6',
-  'e2e4 e7e5 g1f3 g8f6',
-  'd2d4 d7d5 c2c4',
-  'd2d4 g8f6 c2c4',
-  'd2d4 g8f6 c2c4 e7e6',
-  'd2d4 g8f6 c2c4 g7g6',
-  'e2e4 e7e5 g1f3 b8c6 f1c4',
-  'e2e4 e7e5 g1f3 b8c6 f1b5',
-  'e2e4 c7c5 g1f3 d7d6',
-  'e2e4 c7c5 g1f3 b8c6',
-  'e2e4 c7c5 g1f3 e7e6',
-]);

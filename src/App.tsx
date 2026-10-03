@@ -1,91 +1,71 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import { Chessboard, type Arrow } from 'react-chessboard';
 import {
   Activity,
-  BarChart3,
-  BookOpen,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   ClipboardPaste,
   ExternalLink,
-  HelpCircle,
   Pause,
   Play,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
-  Target,
-  XCircle,
+  X,
 } from 'lucide-react';
 import './App.css';
 import {
   classifyMove,
-  isKnownBookMove,
+  isMistake,
+  moveLabel,
   moveToUci,
+  openingNameFromHeaders,
   parsePgn,
   scoreLabel,
+  scoreToWhiteCp,
+  sideToMove,
   summarizeReview,
   uciToSan,
-  type EngineAnalysis,
-  type MoveClassification,
+  winChanceFor,
+  type Color,
   type ParsedGame,
   type ReviewMove,
-  type ReviewSummary,
 } from './chessReview';
+import { canUseThreads, Engine, isAbortError, type EngineAnalysis } from './engine';
+import { loadOpeningBook, type OpeningBook } from './openings';
+import { loadReview, reviewCacheKey, saveReview } from './reviewCache';
+import { useEngineAnalysis } from './useEngineAnalysis';
 import { samplePgn } from './sampleGame';
-import { StockfishEngine } from './stockfishEngine';
 import { clearImportedGameHash, readImportedGame } from './importPayload';
-import {
-  importChessComGame,
-  parseChessComGameUrl,
-  type ChessComImportResult,
-} from './chessComImport';
+import { importChessComGame, parseChessComGameUrl, type ChessComImportResult } from './chessComImport';
+import { EvalBar } from './components/EvalBar';
+import { EvalGraph } from './components/EvalGraph';
+import { ExploreCard } from './components/ExploreCard';
+import { explorationFen, type Exploration, type LineMove } from './exploration';
+import { MoveDetail } from './components/MoveDetail';
+import { MoveList } from './components/MoveList';
+import { OpeningCard } from './components/OpeningCard';
+import { PlayerStrip } from './components/PlayerStrip';
+import { PracticeCard, type PracticeState, type PracticeStatus } from './components/PracticeCard';
+import { PromotionPicker } from './components/PromotionPicker';
+import { SummaryCard } from './components/SummaryCard';
 
-type SandboxState = {
-  fen: string;
-  originIndex: number;
-  replyMove?: string;
-  replySan?: string;
-  status: string;
-  moves: string[];
-};
+type ExplorationWithReturn = Exploration & { returnPly: number };
 
-const classificationLabels: Record<MoveClassification, string> = {
-  book: 'Book',
-  brilliant: 'Brilliant',
-  best: 'Best',
-  great: 'Great',
-  excellent: 'Excellent',
-  good: 'Good',
-  inaccuracy: 'Inaccuracy',
-  mistake: 'Mistake',
-  blunder: 'Blunder',
-  'missed mate': 'Missed mate',
-};
-
-const classificationTone: Record<MoveClassification, string> = {
-  book: 'book',
-  brilliant: 'brilliant',
-  best: 'best',
-  great: 'great',
-  excellent: 'excellent',
-  good: 'good',
-  inaccuracy: 'inaccuracy',
-  mistake: 'mistake',
-  blunder: 'blunder',
-  'missed mate': 'blunder',
-};
+const startFen = new Chess().fen();
+const liveDepth = 18;
 
 const defaultActualArrowColor = '#f0a000';
 const defaultBestArrowColor = '#2563eb';
 const actualArrowColorKey = 'chess-feedback:actual-arrow-color';
 const bestArrowColorKey = 'chess-feedback:best-arrow-color';
+const usernameKey = 'chess-feedback:chess-com-username';
+const depthKey = 'chess-feedback:depth';
 
-const reviewArrowOptions = {
+const arrowOptions = {
   color: defaultActualArrowColor,
   secondaryColor: defaultBestArrowColor,
   tertiaryColor: '#ff4d4d',
@@ -98,28 +78,25 @@ const reviewArrowOptions = {
   arrowStartOffset: 0.12,
 };
 
-function ClassificationIcon({ classification }: { classification: MoveClassification }) {
-  if (classification === 'book') return <BookOpen size={18} />;
-  if (
-    classification === 'brilliant' ||
-    classification === 'best' ||
-    classification === 'great' ||
-    classification === 'excellent' ||
-    classification === 'good'
-  ) {
-    return <CheckCircle2 size={18} />;
-  }
-  if (classification === 'inaccuracy') return <HelpCircle size={18} />;
-  return <XCircle size={18} />;
-}
+const lastMoveStyle: CSSProperties = { background: 'rgba(240, 190, 60, 0.42)' };
+const bestSquareStyle: CSSProperties = { boxShadow: 'inset 0 0 0 3px rgba(37, 99, 235, 0.7)' };
+const hintStyle: CSSProperties = {
+  background: 'rgba(37, 99, 235, 0.28)',
+  boxShadow: 'inset 0 0 0 3px rgba(37, 99, 235, 0.85)',
+};
+const selectedStyle: CSSProperties = { background: 'rgba(30, 132, 94, 0.45)' };
+const targetStyle: CSSProperties = {
+  background: 'radial-gradient(circle, rgba(23, 34, 29, 0.3) 0 18%, transparent 20%)',
+};
+const captureTargetStyle: CSSProperties = {
+  background: 'radial-gradient(circle, transparent 0 62%, rgba(23, 34, 29, 0.3) 64%)',
+};
 
 function App() {
   const [initialImportedGame] = useState(() => readImportedGame());
   const importedGameRef = useRef(initialImportedGame);
   const [pgn, setPgn] = useState(() => initialImportedGame?.pgn ?? samplePgn);
-  const [chessComUsername, setChessComUsername] = useState(
-    () => window.localStorage.getItem('chess-feedback:chess-com-username') ?? '',
-  );
+  const [chessComUsername, setChessComUsername] = useState(() => readStorage(usernameKey) ?? '');
   const [sourceInfo, setSourceInfo] = useState<ChessComImportResult | null>(() =>
     initialImportedGame
       ? {
@@ -130,240 +107,197 @@ function App() {
         }
       : null,
   );
-  const [depth, setDepth] = useState(8);
-  const [parsedGame, setParsedGame] = useState<ParsedGame | null>(null);
-  const [summary, setSummary] = useState<ReviewSummary | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [depth, setDepth] = useState(() => clampNumber(Number(readStorage(depthKey) ?? Number.NaN), 8, 20, 12));
+  const [game, setGame] = useState<ParsedGame | null>(null);
+  const [reviewed, setReviewed] = useState<ReviewMove[]>([]);
+  const [book, setBook] = useState<OpeningBook | null>(null);
+  const [ply, setPly] = useState(0);
+  const [exploration, setExploration] = useState<ExplorationWithReturn | null>(null);
+  const [practice, setPractice] = useState<PracticeState | null>(null);
+  const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null);
+  const [promotion, setPromotion] = useState<{ fen: string; from: string; to: string } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [reviewPhase, setReviewPhase] = useState<'before' | 'played' | 'recommendation'>('recommendation');
-  const [orientation, setOrientation] = useState<'white' | 'black'>('white');
-  const [manualOrientation, setManualOrientation] = useState(false);
+  /** Set when the user flips the board; otherwise the board follows their side. */
+  const [orientationOverride, setOrientationOverride] = useState<'white' | 'black' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [sandbox, setSandbox] = useState<SandboxState | null>(null);
-  const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [actualArrowColor, setActualArrowColor] = useState(
-    () => window.localStorage.getItem(actualArrowColorKey) ?? defaultActualArrowColor,
+    () => readStorage(actualArrowColorKey) ?? defaultActualArrowColor,
   );
   const [bestArrowColor, setBestArrowColor] = useState(
-    () => window.localStorage.getItem(bestArrowColorKey) ?? defaultBestArrowColor,
+    () => readStorage(bestArrowColorKey) ?? defaultBestArrowColor,
   );
   const [status, setStatus] = useState('Ready');
-  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const engineRef = useRef<StockfishEngine | null>(null);
+  const [reviewEngine] = useState(() => new Engine({ threads: reviewThreads() }));
+  const [liveEngine] = useState(() => new Engine({ threads: canUseThreads() ? 2 : 1 }));
   const abortRef = useRef<AbortController | null>(null);
+  const practiceAbortRef = useRef<AbortController | null>(null);
   const autoStartedRef = useRef(false);
+  const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
 
-  const activeMove = summary?.moves[activeIndex] ?? null;
-  const arrowOptions = useMemo(
-    () => ({
-      ...reviewArrowOptions,
-      color: actualArrowColor,
-      secondaryColor: bestArrowColor,
-    }),
-    [actualArrowColor, bestArrowColor],
+  useEffect(
+    () => () => {
+      reviewEngine.dispose();
+      liveEngine.dispose();
+    },
+    [liveEngine, reviewEngine],
   );
-  const sandboxReplyArrow = useMemo<Arrow | null>(
-    () =>
-      sandbox?.replyMove && sandbox.replyMove.length >= 4
-        ? {
-            startSquare: sandbox.replyMove.slice(0, 2),
-            endSquare: sandbox.replyMove.slice(2, 4),
-            color: bestArrowColor,
-          }
-        : null,
-    [bestArrowColor, sandbox?.replyMove],
+
+  const totalPlies = game?.moves.length ?? 0;
+  const complete = totalPlies > 0 && reviewed.length === totalPlies;
+  const progress = totalPlies ? Math.round((reviewed.length / totalPlies) * 100) : 0;
+  const positionAt = useCallback(
+    (at: number) => (!game ? startFen : at <= 0 ? game.startingFen : game.moves[at - 1].after),
+    [game],
   );
-  const boardFen =
-    sandbox?.fen ??
-    (activeMove && reviewPhase !== 'before'
-      ? activeMove.after
-      : activeMove?.before ?? parsedGame?.startingFen ?? undefined);
-  const movePairs = useMemo(() => pairMoves(summary?.moves ?? []), [summary]);
-  const reviewTitle = summary
-    ? `${summary.white} vs ${summary.black}`
-    : 'Local Chess Review';
-  const summaryWhite = summary?.white;
-  const summaryBlack = summary?.black;
-  const topSide = orientation === 'white' ? 'black' : 'white';
-  const bottomSide = orientation === 'white' ? 'white' : 'black';
+
+  const activeReview = ply > 0 ? (reviewed[ply - 1] ?? null) : null;
+  const practiceMove =
+    practice && practice.index < practice.plies.length
+      ? (reviewed[practice.plies[practice.index] - 1] ?? null)
+      : null;
+  const exploreFen = exploration ? explorationFen(exploration) : null;
+  const boardFen = practiceMove
+    ? (practice?.attempt?.fen ?? practiceMove.before)
+    : (exploreFen ?? positionAt(ply));
+  const selectedSquare = selection?.fen === boardFen ? selection.square : null;
+  const pendingPromotion = promotion?.fen === boardFen ? promotion : null;
+  const interactive = !practice || (Boolean(practiceMove) && practice.status === 'solving');
+
+  const live = useEngineAnalysis(liveEngine, practice ? null : exploreFen, {
+    depth: liveDepth,
+    multiPv: 3,
+  });
+
+  const white = game?.headers.White ?? 'White';
+  const black = game?.headers.Black ?? 'Black';
   const detectedUsername = useMemo(
     () => detectReviewUsername(chessComUsername, sourceInfo),
     [chessComUsername, sourceInfo],
   );
-
-  const arrows = useMemo<Arrow[]>(() => {
-    if (sandbox) return sandboxReplyArrow ? [sandboxReplyArrow] : [];
-    if (!activeMove || reviewPhase === 'before') return [];
-    const actualUci = `${activeMove.from}${activeMove.to}`;
-    const moveArrow: Arrow = {
-      startSquare: activeMove.from,
-      endSquare: activeMove.to,
-      color: activeMove.bestMove === actualUci ? bestArrowColor : actualArrowColor,
-    };
-
-    const bestArrow =
-      activeMove.bestMove.length >= 4 && activeMove.bestMove !== actualUci
-        ? {
-            startSquare: activeMove.bestMove.slice(0, 2),
-            endSquare: activeMove.bestMove.slice(2, 4),
-            color: bestArrowColor,
-          }
+  const knownColor: Color | null = !detectedUsername
+    ? null
+    : normalizeUsername(white) === detectedUsername
+      ? 'w'
+      : normalizeUsername(black) === detectedUsername
+        ? 'b'
         : null;
-    return bestArrow ? [moveArrow, bestArrow] : [moveArrow];
-  }, [activeMove, actualArrowColor, bestArrowColor, reviewPhase, sandbox, sandboxReplyArrow]);
+  const orientation = orientationOverride ?? (knownColor === 'b' ? 'black' : 'white');
+  const userColor: Color = knownColor ?? (orientation === 'white' ? 'w' : 'b');
 
-  const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
-    const styles: Record<string, CSSProperties> = {};
+  const summary = useMemo(() => (game ? summarizeReview(game, reviewed) : null), [game, reviewed]);
+  const openingReport = useMemo(
+    () => (book && game ? book.report(game.startingFen, game.moves, userColor) : null),
+    [book, game, userColor],
+  );
+  const practicePlies = useMemo(() => {
+    const mine = reviewed.filter((move) => move.color === userColor);
+    const serious = mine.filter(isMistake);
+    return (serious.length ? serious : mine.filter((move) => move.classification === 'inaccuracy')).map(
+      (move) => move.ply,
+    );
+  }, [reviewed, userColor]);
 
-    if (sandboxReplyArrow) {
-      styles[sandboxReplyArrow.startSquare] = {
-        background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
-        boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
-      };
-      styles[sandboxReplyArrow.endSquare] = {
-        background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
-        boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
-      };
-    } else if (activeMove) {
-      const actualUci = `${activeMove.from}${activeMove.to}`;
-      styles[activeMove.from] = {
-        background: 'linear-gradient(135deg, rgba(240,160,0,.55), rgba(240,160,0,.24))',
-        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.5)',
-      };
-      styles[activeMove.to] = {
-        background: 'linear-gradient(135deg, rgba(240,160,0,.66), rgba(240,160,0,.3))',
-        boxShadow: 'inset 0 0 0 2px rgba(117, 67, 0, 0.6)',
-      };
+  const runReview = useCallback(
+    async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-      if (
-        reviewPhase !== 'before' &&
-        activeMove.bestMove.length >= 4 &&
-        activeMove.bestMove !== actualUci
-      ) {
-        styles[activeMove.bestMove.slice(0, 2)] = {
-          background: 'linear-gradient(135deg, rgba(255,253,245,.18), rgba(23,34,29,.08))',
-          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.62)',
+      try {
+        setError(null);
+        setIsAnalyzing(true);
+        setIsPlaying(false);
+        setStatus('Reading game');
+        setExploration(null);
+        setPractice(null);
+        setOrientationOverride(null);
+
+        let currentPgn = pgnOverride ?? pgn;
+        let nextSourceInfo = sourceOverride;
+        const chessComGame = parseChessComGameUrl(currentPgn);
+
+        if (chessComGame) {
+          setStatus('Importing Chess.com game');
+          const imported = await importChessComGame({
+            gameId: chessComGame.gameId,
+            source: chessComGame.source,
+            username: chessComUsername,
+          });
+          currentPgn = imported.pgn;
+          nextSourceInfo = imported;
+        }
+
+        if (pgnOverride || chessComGame) setPgn(currentPgn);
+        if (nextSourceInfo !== undefined) setSourceInfo(nextSourceInfo);
+
+        const parsed = parsePgn(currentPgn);
+        const openingBook = await loadOpeningBook().catch(() => null);
+        if (controller.signal.aborted) return;
+
+        setGame(parsed);
+        setBook(openingBook);
+        setPly(0);
+
+        const cacheKey = reviewCacheKey(parsed.moves.map((move) => move.san), depth);
+        const cached = loadReview(cacheKey);
+        if (cached?.length === parsed.moves.length) {
+          setReviewed(cached);
+          setStatus('Review complete');
+          return;
+        }
+
+        setReviewed([]);
+        const results: ReviewMove[] = [];
+        const analyses = new Map<string, Promise<EngineAnalysis>>();
+        const analyze = (fen: string) => {
+          let analysis = analyses.get(fen);
+          if (!analysis) {
+            analysis = reviewEngine.analyze(fen, { depth, multiPv: 2, signal: controller.signal });
+            analyses.set(fen, analysis);
+          }
+          return analysis;
         };
-        styles[activeMove.bestMove.slice(2, 4)] = {
-          background: 'linear-gradient(135deg, rgba(255,253,245,.24), rgba(23,34,29,.1))',
-          boxShadow: 'inset 0 0 0 3px rgba(17, 24, 39, 0.72)',
-        };
+        let inBook = parsed.startingFen === startFen;
+
+        for (let index = 0; index < parsed.moves.length; index += 1) {
+          const move = parsed.moves[index];
+          setStatus(`Analysing ${moveLabel(move.before, move.san)}`);
+          const [before, after] = await Promise.all([analyze(move.before), analyze(move.after)]);
+          inBook = inBook && Boolean(openingBook?.isBook(move.after));
+          results.push(
+            classifyMove({
+              ply: index + 1,
+              move,
+              before,
+              after,
+              clockAfter: parsed.moveClocks[index],
+              bookMove: inBook,
+            }),
+          );
+          setReviewed([...results]);
+        }
+
+        saveReview(cacheKey, results);
+        setStatus('Review complete');
+      } catch (caught) {
+        if (isAbortError(caught)) {
+          setStatus('Stopped');
+        } else {
+          setError(caught instanceof Error ? caught.message : 'Review failed.');
+          setStatus('Ready');
+          setSettingsOpen(true);
+        }
+      } finally {
+        if (abortRef.current === controller) {
+          setIsAnalyzing(false);
+          abortRef.current = null;
+        }
       }
-    }
-
-    if (selectedSquare) {
-      const existing = styles[selectedSquare];
-      styles[selectedSquare] = {
-        ...existing,
-        background: existing?.background ?? 'rgba(255,253,245,.22)',
-        boxShadow: [
-          existing?.boxShadow,
-          'inset 0 0 0 4px rgba(255, 253, 245, 0.95)',
-          'inset 0 0 0 7px rgba(23, 34, 29, 0.88)',
-        ].filter(Boolean).join(', '),
-      };
-    }
-
-    return styles;
-  }, [activeMove, reviewPhase, sandboxReplyArrow, selectedSquare]);
-
-  const runReview = useCallback(async (pgnOverride?: string, sourceOverride?: ChessComImportResult | null) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      setError(null);
-      setIsAnalyzing(true);
-      setProgress(0);
-      setStatus('Parsing PGN');
-      setActiveIndex(0);
-      setSandbox(null);
-      setSelectedSquare(null);
-      setManualOrientation(false);
-
-      let currentPgn = pgnOverride ?? pgn;
-      let nextSourceInfo = sourceOverride;
-      const chessComGame = parseChessComGameUrl(currentPgn);
-
-      if (chessComGame) {
-        setStatus('Importing Chess.com game');
-        const imported = await importChessComGame({
-          gameId: chessComGame.gameId,
-          source: chessComGame.source,
-          username: chessComUsername,
-        });
-        currentPgn = imported.pgn;
-        nextSourceInfo = imported;
-      }
-
-      if (pgnOverride || chessComGame) setPgn(currentPgn);
-      if (nextSourceInfo !== undefined) setSourceInfo(nextSourceInfo);
-
-      const parsed = parsePgn(currentPgn);
-      const total = parsed.moves.length;
-      const reviewed: ReviewMove[] = [];
-      const cache = new Map<string, EngineAnalysis>();
-
-      setParsedGame(parsed);
-      setSummary(summarizeReview(parsed, []));
-
-      const engine = engineRef.current ?? new StockfishEngine();
-      engineRef.current = engine;
-
-      const analyzeFen = async (fen: string) => {
-        const cached = cache.get(fen);
-        if (cached) return cached;
-        const analysis = await engine.analyze(fen, depth, controller.signal);
-        cache.set(fen, analysis);
-        return analysis;
-      };
-
-      for (let index = 0; index < parsed.moves.length; index += 1) {
-        const move = parsed.moves[index];
-        setStatus(`Analyzing ${move.san}`);
-
-        const before = await analyzeFen(move.before);
-        const after = await analyzeFen(move.after);
-        reviewed.push(classifyMove({
-          ply: index + 1,
-          move,
-          before,
-          after,
-          clockAfter: parsed.moveClocks[index],
-          bookMove: isKnownBookMove(parsed.moves.slice(0, index + 1).map(moveToUci)),
-        }));
-
-        setProgress(Math.round(((index + 1) / total) * 100));
-        setReviewPhase('before');
-        setActiveIndex(index);
-        setSummary(summarizeReview(parsed, [...reviewed]));
-      }
-
-      setStatus('Review complete');
-      setProgress(100);
-    } catch (caught) {
-      if (caught instanceof DOMException && caught.name === 'AbortError') {
-        setStatus('Stopped');
-      } else {
-        setError(caught instanceof Error ? caught.message : 'Review failed.');
-        setStatus('Ready');
-      }
-    } finally {
-      setIsAnalyzing(false);
-      abortRef.current = null;
-    }
-  }, [chessComUsername, depth, pgn]);
-
-  useEffect(() => {
-    if (!summaryWhite || !summaryBlack || manualOrientation || !detectedUsername) return;
-
-    const user = normalizeUsername(detectedUsername);
-    if (normalizeUsername(summaryBlack) === user) setOrientation('black');
-    if (normalizeUsername(summaryWhite) === user) setOrientation('white');
-  }, [detectedUsername, manualOrientation, summaryBlack, summaryWhite]);
+    },
+    [chessComUsername, depth, pgn, reviewEngine],
+  );
 
   useEffect(() => {
     const importedGame = importedGameRef.current;
@@ -378,295 +312,483 @@ function App() {
   }, [runReview, sourceInfo]);
 
   useEffect(() => {
-    if (!isPlaying || !summary?.moves.length) return;
+    if (!isPlaying) return;
 
     const intervalId = window.setInterval(() => {
-      setActiveIndex((current) => {
-        if (current >= summary.moves.length - 1) {
+      setPly((current) => {
+        if (current >= totalPlies) {
           setIsPlaying(false);
           return current;
         }
-
-        setReviewPhase('before');
         return current + 1;
       });
-    }, 850);
+    }, 900);
 
     return () => window.clearInterval(intervalId);
-  }, [isPlaying, summary]);
+  }, [isPlaying, totalPlies]);
+
+  function goTo(target: number) {
+    setIsPlaying(false);
+    setExploration(null);
+    setPractice(null);
+    setPly(clampNumber(target, 0, totalPlies, 0));
+  }
+
+  function step(delta: number) {
+    if (exploration) {
+      setExploration({
+        ...exploration,
+        cursor: clampNumber(exploration.cursor + delta, 0, exploration.moves.length, 0),
+      });
+      return;
+    }
+    if (practice) return;
+    goTo(ply + delta);
+  }
+
+  function exitMode() {
+    if (exploration) {
+      setPly(exploration.returnPly);
+      setExploration(null);
+    }
+    if (practice) {
+      practiceAbortRef.current?.abort();
+      setPractice(null);
+    }
+  }
+
+  /** Opens the explorer at a game position with a line of SAN or UCI moves already loaded. */
+  function exploreFrom(fromPly: number, moves: string[], returnPly = ply) {
+    const fen = positionAt(fromPly);
+    const line = playLine(fen, moves);
+    practiceAbortRef.current?.abort();
+    setPractice(null);
+    setIsPlaying(false);
+    setExploration({
+      originPly: fromPly,
+      returnPly,
+      startFen: fen,
+      moves: line,
+      cursor: Math.min(1, line.length),
+    });
+  }
+
+  function exploreOpeningMove(fromPly: number, uci: string) {
+    const gameMove = game?.moves[fromPly];
+    if (gameMove && moveToUci(gameMove) === uci) goTo(fromPly + 1);
+    else exploreFrom(fromPly, [uci], fromPly);
+  }
+
+  function playFromBoard(from: string, to: string, promotionPiece?: string): boolean {
+    if (!interactive) return false;
+    const board = new Chess(boardFen);
+    const piece = board.get(from as Square);
+    if (!piece || piece.color !== board.turn()) return false;
+
+    const legal = board.moves({ square: from as Square, verbose: true }).filter((move) => move.to === to);
+    if (legal.length === 0) return false;
+    if (legal.some((move) => move.promotion) && !promotionPiece) {
+      setPromotion({ fen: boardFen, from, to });
+      return false;
+    }
+
+    const moved = board.move({ from, to, promotion: promotionPiece });
+    const lineMove: LineMove = { san: moved.san, uci: moveToUci(moved), fen: board.fen() };
+    setSelection(null);
+    setPromotion(null);
+    setIsPlaying(false);
+
+    if (practice) {
+      submitAttempt(lineMove);
+      return true;
+    }
+
+    if (exploration) {
+      const { moves, cursor } = exploration;
+      const continues = moves[cursor]?.uci === lineMove.uci;
+      setExploration({
+        ...exploration,
+        moves: continues ? moves : [...moves.slice(0, cursor), lineMove],
+        cursor: cursor + 1,
+      });
+      return true;
+    }
+
+    // Playing the game's own next move just steps forward.
+    const gameMove = game?.moves[ply];
+    if (gameMove && moveToUci(gameMove) === lineMove.uci) {
+      setPly(ply + 1);
+      return true;
+    }
+
+    setExploration({ originPly: ply, returnPly: ply, startFen: boardFen, moves: [lineMove], cursor: 1 });
+    return true;
+  }
+
+  function clickSquare(square: string) {
+    if (!interactive) return;
+    const board = new Chess(boardFen);
+
+    if (selectedSquare && selectedSquare !== square) {
+      const legal = board
+        .moves({ square: selectedSquare as Square, verbose: true })
+        .some((move) => move.to === square);
+      if (legal) {
+        playFromBoard(selectedSquare, square);
+        return;
+      }
+    }
+
+    const piece = board.get(square as Square);
+    if (piece && piece.color === board.turn() && square !== selectedSquare) {
+      setSelection({ fen: boardFen, square });
+    } else {
+      setSelection(null);
+    }
+  }
+
+  function startPractice() {
+    if (practicePlies.length === 0) return;
+    setExploration(null);
+    setIsPlaying(false);
+    setOrientationOverride(userColor === 'w' ? 'white' : 'black');
+    setPly(practicePlies[0] - 1);
+    setPractice(newPracticeState(practicePlies));
+  }
+
+  function updatePractice(changes: Partial<PracticeState>) {
+    setPractice((current) => (current ? { ...current, ...changes } : current));
+  }
+
+  function finishPuzzle(status: PracticeStatus, feedback: string, replyUci?: string) {
+    setPractice((current) => {
+      if (!current) return current;
+      const ply = current.plies[current.index];
+      const solved = status === 'correct' || status === 'revealed';
+      const results =
+        solved && !current.results[ply]
+          ? {
+              ...current.results,
+              [ply]: status === 'revealed' ? ('revealed' as const) : current.struggled ? ('later' as const) : ('first' as const),
+            }
+          : current.results;
+      return {
+        ...current,
+        status,
+        feedback,
+        replyUci,
+        results,
+        struggled: current.struggled || !solved,
+      };
+    });
+  }
+
+  function submitAttempt(attempt: LineMove) {
+    const move = practiceMove;
+    if (!move) return;
+    updatePractice({ attempt, status: 'checking', feedback: 'Checking…', replyUci: undefined });
+
+    if (attempt.uci === move.bestMove) {
+      finishPuzzle('correct', `Yes! ${attempt.san} is the engine's top move.`);
+      return;
+    }
+    if (attempt.uci === move.uci) {
+      finishPuzzle(
+        'wrong',
+        `That's the move from the game.${move.reply ? ` ${move.reply} punishes it.` : ''} Look for something better.`,
+        moveToUciFromSan(move.after, move.reply),
+      );
+      return;
+    }
+
+    practiceAbortRef.current?.abort();
+    const controller = new AbortController();
+    practiceAbortRef.current = controller;
+
+    liveEngine
+      .analyze(attempt.fen, { depth: Math.max(depth, 12), signal: controller.signal })
+      .then((analysis) => {
+        const finished = new Chess(attempt.fen);
+        const whiteCp = finished.isCheckmate()
+          ? move.color === 'w'
+            ? 100000
+            : -100000
+          : finished.isDraw()
+            ? 0
+            : scoreToWhiteCp(analysis.lines[0]?.score, attempt.fen);
+        const win = winChanceFor(move.color, whiteCp);
+        const replyUci = analysis.lines[0]?.pv[0];
+        const reply = replyUci ? uciToSan(attempt.fen, replyUci) : '';
+
+        if (win >= move.winBefore - 3) {
+          finishPuzzle('correct', `${attempt.san} works too. It's about as strong as ${move.bestMoveSan}.`);
+        } else if (win > move.winAfter + 3) {
+          finishPuzzle(
+            'partial',
+            `${attempt.san} is better than the game move, but there is something stronger.`,
+            replyUci,
+          );
+        } else {
+          finishPuzzle(
+            'wrong',
+            reply ? `${attempt.san} doesn't work: ${reply} is the answer.` : `${attempt.san} doesn't fix it.`,
+            replyUci,
+          );
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!isAbortError(caught)) finishPuzzle('wrong', 'The engine could not check that move. Try again.');
+      });
+  }
+
+  function nextPuzzle() {
+    if (!practice) return;
+    const index = practice.index + 1;
+    if (index < practice.plies.length) setPly(practice.plies[index] - 1);
+    setPractice({ ...practice, index, attempt: null, status: 'solving', feedback: '', hint: false, struggled: false, replyUci: undefined });
+  }
 
   useEffect(() => {
-    if (!activeMove) return;
+    keyHandlerRef.current = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-    const playedTimer = window.setTimeout(() => setReviewPhase('played'), 80);
-    const recommendationTimer = window.setTimeout(() => setReviewPhase('recommendation'), 220);
-
-    return () => {
-      window.clearTimeout(playedTimer);
-      window.clearTimeout(recommendationTimer);
+    if (event.key === 'ArrowLeft') step(-1);
+    else if (event.key === 'ArrowRight') step(1);
+    else if (event.key === 'Home' && !practice) step(exploration ? -exploration.cursor : -ply);
+    else if (event.key === 'End' && !practice) step(exploration ? exploration.moves.length : totalPlies);
+    else if (event.key === 'Escape') exitMode();
+    else if (event.key === 'f') flipBoard();
+    else return;
+    event.preventDefault();
     };
-  }, [activeMove]);
+  });
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keyHandlerRef.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+
+  function flipBoard() {
+    setOrientationOverride(orientation === 'white' ? 'black' : 'white');
+  }
 
   function updateChessComUsername(value: string) {
     setChessComUsername(value);
-    window.localStorage.setItem('chess-feedback:chess-com-username', value.trim().replace(/^@/, ''));
+    writeStorage(usernameKey, value.trim().replace(/^@/, ''));
+  }
+
+  function updateDepth(value: number) {
+    setDepth(value);
+    writeStorage(depthKey, String(value));
   }
 
   function updateActualArrowColor(value: string) {
     setActualArrowColor(value);
-    window.localStorage.setItem(actualArrowColorKey, value);
+    writeStorage(actualArrowColorKey, value);
   }
 
   function updateBestArrowColor(value: string) {
     setBestArrowColor(value);
-    window.localStorage.setItem(bestArrowColorKey, value);
+    writeStorage(bestArrowColorKey, value);
   }
 
-  function resetArrowColors() {
-    updateActualArrowColor(defaultActualArrowColor);
-    updateBestArrowColor(defaultBestArrowColor);
-  }
+  const liveBest = live.analysis?.lines[0];
+  const evalWhiteCp = practice
+    ? null
+    : exploration
+      ? exploreFen && liveBest
+        ? scoreToWhiteCp(liveBest.score, exploreFen)
+        : null
+      : ply === 0
+        ? (reviewed[0]?.evalBefore ?? null)
+        : (activeReview?.evalAfter ?? null);
 
-  function stopReview() {
-    abortRef.current?.abort();
-  }
+  const comparison = useMemo(() => {
+    if (!exploration || exploration.cursor !== 1 || !live.analysis?.lines[0]) return null;
+    const gameMove = reviewed[exploration.originPly];
+    const first = exploration.moves[0];
+    if (!gameMove) return null;
+    if (first.uci === gameMove.uci) return 'This is the move from the game.';
+    const lineWin = winChanceFor(gameMove.color, scoreToWhiteCp(live.analysis.lines[0].score, first.fen));
+    const diff = lineWin - gameMove.winAfter;
+    const gameText = `${moveLabel(gameMove.before, gameMove.san)} (${scoreLabel(gameMove.evalAfter)})`;
+    if (diff >= 3) return `Better than the game move ${gameText}.`;
+    if (diff <= -3) return `Worse than the game move ${gameText}.`;
+    return `About as good as the game move ${gameText}.`;
+  }, [exploration, live.analysis, reviewed]);
 
-  function flipBoard() {
-    setManualOrientation(true);
-    setOrientation((current) => (current === 'white' ? 'black' : 'white'));
-  }
+  const arrows = useMemo<Arrow[]>(() => {
+    const arrow = (uci: string | undefined, color: string): Arrow[] =>
+      uci && uci.length >= 4 ? [{ startSquare: uci.slice(0, 2), endSquare: uci.slice(2, 4), color }] : [];
 
-  function step(delta: number) {
-    if (!summary?.moves.length) return;
-    setIsPlaying(false);
-    setSandbox(null);
-    setSelectedSquare(null);
-    setReviewPhase('before');
-    setActiveIndex((current) =>
-      Math.max(0, Math.min(summary.moves.length - 1, current + delta)),
-    );
-  }
-
-  function jumpTo(index: number) {
-    if (!summary?.moves.length) return;
-    setIsPlaying(false);
-    setSandbox(null);
-    setSelectedSquare(null);
-    setReviewPhase('before');
-    setActiveIndex(Math.max(0, Math.min(summary.moves.length - 1, index)));
-  }
-
-  async function analyzeSandboxReply(fen: string) {
-    setSandbox((current) =>
-      current?.fen === fen ? { ...current, status: 'Checking engine reply...' } : current,
-    );
-
-    try {
-      const engine = engineRef.current ?? new StockfishEngine();
-      engineRef.current = engine;
-      const analysis = await engine.analyze(fen, depth);
-      const replyMove = analysis.bestMove && analysis.bestMove !== '(none)' ? analysis.bestMove : undefined;
-      const replySan = replyMove ? uciToSan(fen, replyMove) : null;
-      setSandbox((current) =>
-        current?.fen === fen
-          ? {
-              ...current,
-              replyMove,
-              replySan: replySan ?? undefined,
-              status: replySan ? `Engine reply: ${replySan}` : 'No engine reply found',
-            }
-          : current,
-      );
-    } catch (caught) {
-      setSandbox((current) =>
-        current?.fen === fen
-          ? {
-              ...current,
-              status: caught instanceof Error ? caught.message : 'Could not analyze this line.',
-            }
-          : current,
-      );
+    if (practice) {
+      if (!practiceMove) return [];
+      if (practice.status === 'revealed' || practice.status === 'correct') {
+        return practice.attempt ? [] : arrow(practiceMove.bestMove, bestArrowColor);
+      }
+      return arrow(practice.replyUci, actualArrowColor);
     }
-  }
+    if (exploration) return arrow(liveBest?.pv[0], bestArrowColor);
+    if (!activeReview) return [];
+    const playedBest = activeReview.bestMove === activeReview.uci;
+    return [
+      ...arrow(activeReview.uci, playedBest ? bestArrowColor : actualArrowColor),
+      ...(playedBest ? [] : arrow(activeReview.bestMove, bestArrowColor)),
+    ];
+  }, [activeReview, actualArrowColor, bestArrowColor, exploration, liveBest, practice, practiceMove]);
 
-  function tryBestMove(move: ReviewMove) {
-    const game = new Chess(move.before);
-    const played = safeMove(game, {
-      from: move.bestMove.slice(0, 2),
-      to: move.bestMove.slice(2, 4),
-      promotion: move.bestMove.slice(4, 5) || 'q',
-    });
+  const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
+    const styles: Record<string, CSSProperties> = {};
+    const add = (square: string | undefined, style: CSSProperties) => {
+      if (!square) return;
+      styles[square] = { ...styles[square], ...style };
+    };
+    const highlightMove = (uci: string | undefined) => {
+      add(uci?.slice(0, 2), lastMoveStyle);
+      add(uci?.slice(2, 4), lastMoveStyle);
+    };
 
-    if (!played) return;
+    if (practice && practiceMove) {
+      const previous = game?.moves[practiceMove.ply - 2];
+      highlightMove(practice.attempt?.uci ?? (previous ? moveToUci(previous) : undefined));
+      if (practice.hint && practice.status === 'solving') add(practiceMove.bestMove.slice(0, 2), hintStyle);
+    } else if (exploration) {
+      const lastLine = exploration.moves[exploration.cursor - 1];
+      const previous = game?.moves[exploration.originPly - 1];
+      highlightMove(lastLine?.uci ?? (previous ? moveToUci(previous) : undefined));
+    } else if (ply > 0 && game) {
+      highlightMove(moveToUci(game.moves[ply - 1]));
+      if (activeReview && activeReview.bestMove !== activeReview.uci) {
+        add(activeReview.bestMove.slice(0, 2), bestSquareStyle);
+        add(activeReview.bestMove.slice(2, 4), bestSquareStyle);
+      }
+    }
 
-    const fen = game.fen();
-    setIsPlaying(false);
-    setSelectedSquare(null);
-    setReviewPhase('recommendation');
-    setSandbox({
-      fen,
-      originIndex: move.ply - 1,
-      status: `Trying ${move.bestMoveSan}`,
-      moves: [move.bestMoveSan],
-    });
-    void analyzeSandboxReply(fen);
-  }
+    if (selectedSquare) {
+      add(selectedSquare, selectedStyle);
+      new Chess(boardFen)
+        .moves({ square: selectedSquare as Square, verbose: true })
+        .forEach((move) => add(move.to, move.captured ? captureTargetStyle : targetStyle));
+    }
 
-  function playSandboxReply() {
-    if (!sandbox?.replyMove) return;
+    return styles;
+  }, [activeReview, boardFen, exploration, game, ply, practice, practiceMove, selectedSquare]);
 
-    const game = new Chess(sandbox.fen);
-    const moved = safeMove(game, {
-      from: sandbox.replyMove.slice(0, 2),
-      to: sandbox.replyMove.slice(2, 4),
-      promotion: sandbox.replyMove.slice(4, 5) || 'q',
-    });
+  const boardTurn = sideToMove(boardFen);
+  const topColor: Color = orientation === 'white' ? 'b' : 'w';
+  const bottomColor: Color = orientation === 'white' ? 'w' : 'b';
+  const strip = (color: Color, position: 'top' | 'bottom') => (
+    <PlayerStrip
+      color={color}
+      position={position}
+      name={color === 'w' ? white : black}
+      elo={game?.headers[color === 'w' ? 'WhiteElo' : 'BlackElo']}
+      clock={game ? clockAt(game, color, practiceMove ? practiceMove.ply - 1 : ply) : '--:--'}
+      isYou={knownColor === color}
+      toMove={boardTurn === color}
+    />
+  );
 
-    if (!moved) return;
-
-    const fen = game.fen();
-    setSelectedSquare(null);
-    setSandbox({
-      fen,
-      originIndex: sandbox.originIndex,
-      status: `Played ${moved.san}`,
-      moves: [...sandbox.moves, moved.san],
-    });
-    void analyzeSandboxReply(fen);
-  }
-
-  function dropSandboxPiece({
-    sourceSquare,
-    targetSquare,
-  }: {
-    sourceSquare: string;
-    targetSquare: string | null;
-  }) {
-    if (!targetSquare || !boardFen) return false;
-
-    const game = new Chess(sandbox?.fen ?? boardFen);
-    const moved = safeMove(game, {
-      from: sourceSquare,
-      to: targetSquare,
-      promotion: 'q',
-    });
-
-    if (!moved) return false;
-
-    const fen = game.fen();
-    setIsPlaying(false);
-    setReviewPhase('recommendation');
-    setSelectedSquare(null);
-    setSandbox({
-      fen,
-      originIndex: sandbox?.originIndex ?? activeIndex,
-      status: `Played ${moved.san}`,
-      moves: [...(sandbox?.moves ?? []), moved.san],
-    });
-    void analyzeSandboxReply(fen);
-    return true;
-  }
-
-  function exitSandbox() {
-    setSandbox(null);
-    setSelectedSquare(null);
-    setReviewPhase('recommendation');
-    setActiveIndex(sandbox?.originIndex ?? activeIndex);
-  }
-
-  function selectSquare(square: string | null) {
-    setSelectedSquare(square);
-  }
+  const modeLabel = practice ? 'Practice' : exploration ? 'Exploring a line' : null;
 
   return (
     <main className="app-shell">
       <section className="review-stage" aria-label="Chess review workspace">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">Post-game engine review</p>
-            <h1>{reviewTitle}</h1>
+          <div className="title-block">
+            <p className="eyebrow">
+              Post-game review
+              {sourceInfo?.source ? (
+                <a href={sourceInfo.source} target="_blank" rel="noreferrer">
+                  <ExternalLink size={12} />
+                  Source
+                </a>
+              ) : null}
+            </p>
+            <h1>{game ? `${white} vs ${black}` : 'Chess Review'}</h1>
           </div>
           <div className="top-actions">
-            <button
-              type="button"
-              className="command"
-              onClick={flipBoard}
-              aria-label="Flip board"
-              title="Flip board"
-            >
-              <RotateCcw size={18} />
-              Flip
+            <button type="button" className="command" onClick={flipBoard} title="Flip board (F)">
+              <RotateCcw size={17} />
+              <span className="label">Flip</span>
             </button>
             <button
               type="button"
               className={`command ${settingsOpen ? 'active' : ''}`}
               onClick={() => setSettingsOpen((current) => !current)}
               aria-expanded={settingsOpen}
-              aria-label="Toggle settings"
-              title="Settings"
+              title="Game input and settings"
             >
-              <SlidersHorizontal size={18} />
-              Settings
+              <SlidersHorizontal size={17} />
+              <span className="label">Game</span>
             </button>
             {isAnalyzing ? (
-              <button type="button" className="command danger" onClick={stopReview}>
-                <Pause size={18} />
+              <button type="button" className="command danger" onClick={() => abortRef.current?.abort()}>
+                <Pause size={17} />
                 Stop
               </button>
             ) : (
               <button type="button" className="command primary" onClick={() => void runReview()}>
-                <Play size={18} />
+                <Play size={17} />
                 Analyze
               </button>
             )}
           </div>
+          {isAnalyzing || error ? (
+            <div className={`topbar-status ${error ? 'error' : ''}`} role="status">
+              <span>{error ?? `${status} · ${progress}%`}</span>
+              {isAnalyzing ? (
+                <div className="progress-track" aria-hidden="true">
+                  <span style={{ width: `${progress}%` }} />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </header>
 
         <div className={`workspace-grid ${settingsOpen ? 'settings-open' : ''}`}>
           {settingsOpen ? (
-            <aside className="input-panel" aria-label="Settings and PGN input">
-              <details className="pgn-drawer">
-                <summary>
-                  <span className="panel-header">
-                    <ClipboardPaste size={18} />
-                    <span>PGN source</span>
-                  </span>
-                  <ChevronRight size={17} />
-                </summary>
-                <textarea
-                  value={pgn}
-                  onChange={(event) => {
-                    setPgn(event.target.value);
-                    setSourceInfo(null);
-                  }}
-                  spellCheck={false}
-                  aria-label="PGN or Chess.com URL"
-                />
-              </details>
+            <aside className="input-panel" aria-label="Game input and settings">
+              <label className="field-label" htmlFor="pgn-input">
+                <ClipboardPaste size={16} />
+                PGN or Chess.com link
+              </label>
+              <textarea
+                id="pgn-input"
+                value={pgn}
+                onChange={(event) => {
+                  setPgn(event.target.value);
+                  setSourceInfo(null);
+                }}
+                spellCheck={false}
+              />
               <div className="url-import-row">
-                <label htmlFor="chesscom-username">Chess.com user</label>
+                <label htmlFor="chesscom-username">Your Chess.com username</label>
                 <input
                   id="chesscom-username"
                   type="text"
                   value={chessComUsername}
                   onChange={(event) => updateChessComUsername(event.target.value)}
-                  placeholder="needed for URL import"
+                  placeholder="shows the board from your side"
                   disabled={isAnalyzing}
                 />
               </div>
               <div className="control-row">
-                <label htmlFor="depth">Depth {depth}</label>
+                <label htmlFor="depth">Engine depth {depth}</label>
                 <input
                   id="depth"
                   type="range"
-                  min="6"
-                  max="14"
+                  min="8"
+                  max="20"
                   value={depth}
-                  onChange={(event) => setDepth(Number(event.target.value))}
+                  onChange={(event) => updateDepth(Number(event.target.value))}
                   disabled={isAnalyzing}
                 />
               </div>
-              <div className="color-settings" aria-label="Arrow colors">
+              <div className="color-settings" aria-label="Arrow colours">
                 <label htmlFor="actual-arrow-color">
                   <span>Played arrow</span>
                   <input
@@ -685,7 +807,14 @@ function App() {
                     onChange={(event) => updateBestArrowColor(event.target.value)}
                   />
                 </label>
-                <button type="button" className="reset-colors" onClick={resetArrowColors}>
+                <button
+                  type="button"
+                  className="reset-colors"
+                  onClick={() => {
+                    updateActualArrowColor(defaultActualArrowColor);
+                    updateBestArrowColor(defaultBestArrowColor);
+                  }}
+                >
                   Reset colours
                 </button>
               </div>
@@ -698,101 +827,82 @@ function App() {
                     setSourceInfo(null);
                   }}
                 >
-                  <Sparkles size={17} />
+                  <Sparkles size={16} />
                   Sample
                 </button>
-                <button type="button" className="command primary" onClick={() => void runReview()} disabled={isAnalyzing}>
-                  <Activity size={17} />
+                <button
+                  type="button"
+                  className="command primary"
+                  onClick={() => void runReview()}
+                  disabled={isAnalyzing}
+                >
+                  <Activity size={16} />
                   Review
                 </button>
               </div>
-              <div className="status-block">
-                <div className="status-line">
-                  <span>{status}</span>
-                  <strong>{progress}%</strong>
-                </div>
-                <div className="progress-track" aria-hidden="true">
-                  <span style={{ width: `${progress}%` }} />
-                </div>
-                {error ? <p className="error-text">{error}</p> : null}
-              </div>
+              {error ? <p className="error-text">{error}</p> : null}
+              <p className="muted small shortcuts">
+                Keys: ← → step · Home/End · F flip · Esc back to game
+              </p>
             </aside>
           ) : null}
 
           <section className="board-panel" aria-label="Board">
-            {sandbox ? (
-              <div className="sandbox-banner">
-                <div className="sandbox-copy">
-                  <span className="sandbox-kicker">Analysis sandbox</span>
-                  <strong>{sandbox.status}</strong>
-                  <span>
-                    Diverged at move {sandbox.originIndex + 1}
-                    {sandbox.moves.length ? `: ${sandbox.moves.join(' ')}` : ''}
-                  </span>
-                </div>
-                <div className="sandbox-actions">
-                  <button
-                    type="button"
-                    className="command"
-                    onClick={playSandboxReply}
-                    disabled={!sandbox.replyMove}
-                  >
-                    <Play size={16} />
-                    Play reply
-                  </button>
-                  <button type="button" className="command" onClick={exitSandbox}>
-                    Back to game
-                  </button>
-                </div>
+            {strip(topColor, 'top')}
+            <div className="board-row">
+              {practice ? <div className="eval-bar placeholder" /> : <EvalBar whiteCp={evalWhiteCp} orientation={orientation} />}
+              <div className="board-wrap">
+                <Chessboard
+                  options={{
+                    id: 'review-board',
+                    position: boardFen,
+                    boardOrientation: orientation,
+                    allowDragging: interactive,
+                    canDragPiece: ({ piece }) => piece.pieceType[0] === boardTurn,
+                    allowDrawingArrows: true,
+                    clearArrowsOnPositionChange: true,
+                    showAnimations: true,
+                    animationDurationInMs: 180,
+                    arrows,
+                    arrowOptions: { ...arrowOptions, color: actualArrowColor, secondaryColor: bestArrowColor },
+                    squareStyles,
+                    onPieceDrop: ({ sourceSquare, targetSquare }) =>
+                      targetSquare ? playFromBoard(sourceSquare, targetSquare) : false,
+                    onSquareClick: ({ square }) => clickSquare(square),
+                    boardStyle: {
+                      borderRadius: '6px',
+                      boxShadow: '0 18px 50px rgba(17, 24, 39, 0.22)',
+                    },
+                    lightSquareStyle: { backgroundColor: '#e7dcc7' },
+                    darkSquareStyle: { backgroundColor: '#52715f' },
+                    darkSquareNotationStyle: { color: '#f4ead7' },
+                    lightSquareNotationStyle: { color: '#314337' },
+                  }}
+                />
+                {pendingPromotion ? (
+                  <PromotionPicker
+                    color={boardTurn}
+                    onPick={(piece) => playFromBoard(pendingPromotion.from, pendingPromotion.to, piece)}
+                    onCancel={() => setPromotion(null)}
+                  />
+                ) : null}
               </div>
-            ) : null}
-            <PlayerStrip
-              side={topSide}
-              position="top"
-              summary={summary}
-              activeIndex={activeIndex}
-            />
-            <div className="board-wrap">
-              <Chessboard
-                key={`${activeIndex}-${activeMove?.ply ?? 'start'}`}
-                options={{
-                  id: 'review-board',
-                  position: boardFen,
-                  boardOrientation: orientation,
-                  allowDragging: Boolean(boardFen && !isAnalyzing),
-                  allowDrawingArrows: false,
-                  showAnimations: true,
-                  arrows,
-                  arrowOptions,
-                  squareStyles,
-                  onPieceDrop: dropSandboxPiece,
-                  onPieceClick: ({ square }) => selectSquare(square),
-                  onSquareClick: ({ square }) => selectSquare(square),
-                  boardStyle: {
-                    borderRadius: '8px',
-                    boxShadow: '0 20px 60px rgba(17, 24, 39, 0.24)',
-                  },
-                  lightSquareStyle: { backgroundColor: '#e7dcc7' },
-                  darkSquareStyle: { backgroundColor: '#52715f' },
-                  darkSquareNotationStyle: { color: '#f4ead7' },
-                  lightSquareNotationStyle: { color: '#314337' },
-                }}
-              />
             </div>
-            <PlayerStrip
-              side={bottomSide}
-              position="bottom"
-              summary={summary}
-              activeIndex={activeIndex}
-            />
+            {strip(bottomColor, 'bottom')}
             <div className="board-controls" aria-label="Position controls">
+              {modeLabel ? (
+                <button type="button" className="mode-pill" onClick={exitMode} title="Back to game (Esc)">
+                  {modeLabel}
+                  <X size={14} />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => jumpTo(0)}
-                disabled={!summary?.moves.length}
+                onClick={() => (exploration ? step(-exploration.cursor) : goTo(0))}
+                disabled={Boolean(practice) || (!exploration && !totalPlies)}
                 aria-label="Go to start"
-                title="Go to start"
+                title="Start (Home)"
               >
                 <ChevronsLeft size={20} />
               </button>
@@ -800,18 +910,21 @@ function App() {
                 type="button"
                 className="icon-button"
                 onClick={() => step(-1)}
-                disabled={!summary?.moves.length || activeIndex === 0}
+                disabled={Boolean(practice) || (exploration ? exploration.cursor === 0 : ply === 0)}
                 aria-label="Previous move"
-                title="Previous move"
+                title="Previous (←)"
               >
                 <ChevronLeft size={20} />
               </button>
               <button
                 type="button"
                 className="icon-button play-control"
-                onClick={() => setIsPlaying((current) => !current)}
-                disabled={!summary?.moves.length || activeIndex >= (summary?.moves.length ?? 0) - 1}
-                aria-label={isPlaying ? 'Pause playback' : 'Play moves'}
+                onClick={() => {
+                  if (exploration || practice) exitMode();
+                  setIsPlaying((current) => !current);
+                }}
+                disabled={!totalPlies || (!isPlaying && ply >= totalPlies)}
+                aria-label={isPlaying ? 'Pause playback' : 'Play through the game'}
                 title={isPlaying ? 'Pause' : 'Play'}
               >
                 {isPlaying ? <Pause size={20} /> : <Play size={20} />}
@@ -820,53 +933,102 @@ function App() {
                 type="button"
                 className="icon-button"
                 onClick={() => step(1)}
-                disabled={!summary?.moves.length || activeIndex >= summary.moves.length - 1}
+                disabled={
+                  Boolean(practice) ||
+                  (exploration ? exploration.cursor >= exploration.moves.length : ply >= totalPlies)
+                }
                 aria-label="Next move"
-                title="Next move"
+                title="Next (→)"
               >
                 <ChevronRight size={20} />
               </button>
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => jumpTo((summary?.moves.length ?? 1) - 1)}
-                disabled={!summary?.moves.length}
+                onClick={() =>
+                  exploration ? step(exploration.moves.length - exploration.cursor) : goTo(totalPlies)
+                }
+                disabled={Boolean(practice) || (!exploration && !totalPlies)}
                 aria-label="Go to end"
-                title="Go to end"
+                title="End (End)"
               >
                 <ChevronsRight size={20} />
               </button>
             </div>
           </section>
 
-          <aside className="review-panel" aria-label="Review feedback">
-            <SourcePanel sourceInfo={sourceInfo} />
-            <OpeningPanel summary={summary} />
-            <SummaryPanel summary={summary} />
-            <MoveDetail
-              move={activeMove}
-              canGoNext={Boolean(summary?.moves.length && activeIndex < summary.moves.length - 1)}
-              onNext={() => step(1)}
-              onTryBest={tryBestMove}
-            />
-            <EvalGraph
-              moves={summary?.moves ?? []}
-              activeIndex={activeIndex}
-              onSelect={(index) => {
-                setReviewPhase('before');
-                setActiveIndex(index);
-                setIsPlaying(false);
-              }}
-            />
-            <MoveList
-              movePairs={movePairs}
-              activeIndex={activeIndex}
-              onSelect={(index) => {
-                setReviewPhase('before');
-                setActiveIndex(index);
-                setIsPlaying(false);
-              }}
-            />
+          <aside className="review-panel" aria-label="Review">
+            {game ? (
+              <SummaryCard
+                summary={summary}
+                userColor={userColor}
+                userKnown={Boolean(knownColor)}
+                complete={complete}
+                practiceCount={complete && !practice ? practicePlies.length : 0}
+                onPractice={startPractice}
+              />
+            ) : null}
+
+            {practice ? (
+              <PracticeCard
+                practice={practice}
+                move={practiceMove}
+                onHint={() => updatePractice({ hint: true, struggled: true, feedback: 'The highlighted piece is the one to move.' })}
+                onReveal={() =>
+                  practiceMove &&
+                  finishPuzzle('revealed', `${practiceMove.bestMoveSan} was the move.`)
+                }
+                onRetry={() => updatePractice({ attempt: null, status: 'solving', feedback: '', replyUci: undefined })}
+                onNext={nextPuzzle}
+                onExplore={() =>
+                  practiceMove && exploreFrom(practiceMove.ply - 1, practiceMove.bestLine, practiceMove.ply - 1)
+                }
+                onRestart={startPractice}
+                onExit={exitMode}
+              />
+            ) : exploration ? (
+              <ExploreCard
+                exploration={exploration}
+                analysis={live.analysis}
+                searching={live.searching}
+                comparison={comparison}
+                onCursor={(cursor) => setExploration({ ...exploration, cursor })}
+                onPlay={(uci) => playFromBoard(uci.slice(0, 2), uci.slice(2, 4), uci[4])}
+                onUndo={() =>
+                  setExploration({
+                    ...exploration,
+                    moves: exploration.moves.slice(0, exploration.cursor - 1),
+                    cursor: exploration.cursor - 1,
+                  })
+                }
+                onExit={exitMode}
+              />
+            ) : (
+              <MoveDetail
+                move={activeReview}
+                pendingSan={ply > 0 && !activeReview && game ? game.moves[ply - 1].san : undefined}
+                isStart={ply === 0 && totalPlies > 0}
+                canGoNext={ply < totalPlies}
+                onNext={() => goTo(ply + 1)}
+                onTryBest={(move) => exploreFrom(move.ply - 1, move.bestLine, move.ply)}
+              />
+            )}
+
+            {game ? (
+              <OpeningCard
+                key={reviewCacheKey(game.moves.map((move) => move.san), 0)}
+                report={openingReport}
+                headerName={openingNameFromHeaders(game.headers)}
+                userColor={userColor}
+                reviewed={reviewed}
+                engine={liveEngine}
+                depth={depth}
+                onExplore={exploreOpeningMove}
+              />
+            ) : null}
+
+            <EvalGraph reviewed={reviewed} totalMoves={totalPlies} ply={ply} onSelect={goTo} />
+            <MoveList moves={game?.moves ?? []} reviewed={reviewed} ply={ply} onSelect={goTo} />
           </aside>
         </div>
       </section>
@@ -874,305 +1036,50 @@ function App() {
   );
 }
 
-function PlayerStrip({
-  side,
-  position,
-  summary,
-  activeIndex,
-}: {
-  side: 'white' | 'black';
-  position: 'top' | 'bottom';
-  summary: ReviewSummary | null;
-  activeIndex: number;
-}) {
-  const name = side === 'white' ? summary?.white : summary?.black;
-  const elo = side === 'white' ? summary?.whiteElo : summary?.blackElo;
-  const clock = summary ? clockBeforeMove(summary, side, activeIndex) : '--:--';
-  const isActive = summary?.moves[activeIndex]?.color === (side === 'white' ? 'w' : 'b');
-
-  return (
-    <div className={`player-strip ${side} ${position} ${isActive ? 'active' : ''}`}>
-      <div className="player-avatar" aria-hidden="true">
-        {side === 'white' ? '♙' : '♟'}
-      </div>
-      <div className="player-meta">
-        <strong>
-          {name ?? (side === 'white' ? 'White' : 'Black')}
-          {elo ? <span>({elo})</span> : null}
-        </strong>
-          <small>{side === 'white' ? 'White to move' : 'Black to move'}</small>
-      </div>
-      <div className="clock-pill">{clock}</div>
-    </div>
-  );
+function newPracticeState(plies: number[]): PracticeState {
+  return {
+    plies,
+    index: 0,
+    attempt: null,
+    status: 'solving',
+    feedback: '',
+    hint: false,
+    struggled: false,
+    results: {},
+  };
 }
 
-function SourcePanel({
-  sourceInfo,
-}: {
-  sourceInfo: ChessComImportResult | null;
-}) {
-  if (!sourceInfo?.source && !sourceInfo?.extractionMethod) return null;
-
-  const completion =
-    sourceInfo.completionState === 'live'
-      ? 'Current game'
-      : sourceInfo.completionState === 'complete'
-        ? 'Completed game'
-        : 'Game';
-
-  return (
-    <section className="source-panel" aria-label="Imported game source">
-      <div>
-        <span>{completion}</span>
-        <strong>{sourceInfo.extractionMethod ?? 'Imported game'}</strong>
-      </div>
-      {sourceInfo.source ? (
-        <a href={sourceInfo.source} target="_blank" rel="noreferrer">
-          <ExternalLink size={15} />
-          Source
-        </a>
-      ) : null}
-    </section>
-  );
+function moveToUciFromSan(fen: string, san?: string): string | undefined {
+  return san ? playLine(fen, [san])[0]?.uci : undefined;
 }
 
-function SummaryPanel({ summary }: { summary: ReviewSummary | null }) {
-  return (
-    <section className="summary-strip" aria-label="Summary">
-      <div>
-        <span>White</span>
-        <strong>{summary ? `${summary.whiteAccuracy}%` : '-'}</strong>
-      </div>
-      <div>
-        <span>Black</span>
-        <strong>{summary ? `${summary.blackAccuracy}%` : '-'}</strong>
-      </div>
-      <div>
-        <span>Result</span>
-        <strong>{summary?.result ?? '-'}</strong>
-      </div>
-    </section>
-  );
-}
+/** Plays SAN or UCI moves from a position, stopping at the first illegal one. */
+function playLine(fen: string, moves: string[]): LineMove[] {
+  const board = new Chess(fen);
+  const line: LineMove[] = [];
 
-function OpeningPanel({ summary }: { summary: ReviewSummary | null }) {
-  if (!summary?.opening && !summary?.eco && !summary?.timeControl) return null;
-
-  return (
-    <section className="opening-panel" aria-label="Game information">
-      <div>
-        <span>Opening</span>
-        <strong>{summary.opening ?? 'Unknown opening'}</strong>
-      </div>
-      <dl>
-        <div>
-          <dt>ECO</dt>
-          <dd>{summary.eco ?? '-'}</dd>
-        </div>
-        <div>
-          <dt>Time</dt>
-          <dd>{formatTimeControl(summary.timeControl)}</dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
-function MoveDetail({
-  move,
-  canGoNext,
-  onNext,
-  onTryBest,
-}: {
-  move: ReviewMove | null;
-  canGoNext: boolean;
-  onNext: () => void;
-  onTryBest: (move: ReviewMove) => void;
-}) {
-  if (!move) {
-    return (
-      <section className="move-detail empty">
-        <Target size={28} />
-        <span>No review yet</span>
-      </section>
-    );
+  for (const move of moves) {
+    try {
+      const played = /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)
+        ? board.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] })
+        : board.move(move);
+      line.push({ san: played.san, uci: moveToUci(played), fen: board.fen() });
+    } catch {
+      break;
+    }
   }
 
-  const tone = classificationTone[move.classification];
-  const bestIsPlayed = move.bestMoveSan === move.san || move.classification === 'best';
-
-  return (
-    <section className={`move-detail ${tone}`}>
-      <div className="detail-heading">
-        <div>
-          <span className={`badge ${tone}`}>
-            <ClassificationIcon classification={move.classification} />
-            {classificationLabels[move.classification]}
-          </span>
-          <h2>
-            {move.moveNumber}
-            {move.color === 'w' ? '.' : '...'} {move.san}
-          </h2>
-        </div>
-        <div className="eval-stack">
-          <span>Eval</span>
-          <strong>{scoreLabel(move.evalAfter)}</strong>
-        </div>
-      </div>
-      <p>{move.note}</p>
-      <div className="review-actions">
-        {bestIsPlayed ? (
-          <div className="best-callout">
-            <Target size={17} />
-            Engine liked this move
-          </div>
-        ) : (
-          <button type="button" className="best-callout" onClick={() => onTryBest(move)}>
-            <Target size={17} />
-            Try {move.bestMoveSan}
-          </button>
-        )}
-        <button type="button" className="command primary" onClick={onNext} disabled={!canGoNext}>
-          <ChevronRight size={18} />
-          Next
-        </button>
-      </div>
-    </section>
-  );
+  return line;
 }
 
-function EvalGraph({
-  moves,
-  activeIndex,
-  onSelect,
-}: {
-  moves: ReviewMove[];
-  activeIndex: number;
-  onSelect: (index: number) => void;
-}) {
-  const width = 420;
-  const height = 118;
-  const padding = 10;
-  const values = moves.map((move) => clampEval(move.evalAfter));
-  const points = values.map((value, index) => {
-    const x = moves.length <= 1 ? padding : padding + (index / (moves.length - 1)) * (width - padding * 2);
-    const y = padding + ((600 - value) / 1200) * (height - padding * 2);
-    return { x, y, move: moves[index] };
-  });
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
-  const activePoint = points[activeIndex];
-
-  return (
-    <section className="eval-graph" aria-label="Evaluation graph">
-      <div className="panel-header">
-        <BarChart3 size={18} />
-        <span>Evaluation</span>
-      </div>
-      {moves.length === 0 ? (
-        <p className="muted">Graph appears as moves are analyzed</p>
-      ) : (
-        <svg className="eval-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Clickable engine evaluation graph">
-          <rect x="0" y="0" width={width} height={height / 2} className="graph-white" />
-          <rect x="0" y={height / 2} width={width} height={height / 2} className="graph-black" />
-          <line x1="0" y1={height / 2} x2={width} y2={height / 2} className="graph-zero" />
-          <polyline points={line} className="graph-line" />
-          {activePoint ? (
-            <line x1={activePoint.x} y1="0" x2={activePoint.x} y2={height} className="graph-active-line" />
-          ) : null}
-          {points.map((point, index) => (
-            <g
-              key={`${point.move.ply}-${point.move.san}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => onSelect(index)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') onSelect(index);
-              }}
-            >
-              <circle
-                cx={point.x}
-                cy={point.y}
-                r={activeIndex === index ? 5.5 : 4}
-                className={`graph-dot ${classificationTone[point.move.classification]} ${activeIndex === index ? 'active' : ''}`}
-              />
-            </g>
-          ))}
-        </svg>
-      )}
-    </section>
-  );
-}
-
-function MoveList({
-  movePairs,
-  activeIndex,
-  onSelect,
-}: {
-  movePairs: Array<{ number: number; white?: ReviewMove; black?: ReviewMove }>;
-  activeIndex: number;
-  onSelect: (index: number) => void;
-}) {
-  return (
-    <section className="move-list" aria-label="Move list">
-      <div className="panel-header">
-        <Target size={18} />
-        <span>Moves</span>
-      </div>
-      <div className="move-table">
-        {movePairs.length === 0 ? (
-          <p className="muted">Awaiting analysis</p>
-        ) : (
-          movePairs.map((pair) => (
-            <div className="move-row" key={pair.number}>
-              <span className="move-number">{pair.number}</span>
-              <MoveButton move={pair.white} activeIndex={activeIndex} onSelect={onSelect} />
-              <MoveButton move={pair.black} activeIndex={activeIndex} onSelect={onSelect} />
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-  );
-}
-
-function MoveButton({
-  move,
-  activeIndex,
-  onSelect,
-}: {
-  move?: ReviewMove;
-  activeIndex: number;
-  onSelect: (index: number) => void;
-}) {
-  if (!move) return <span />;
-
-  return (
-    <button
-      type="button"
-      className={`move-chip ${classificationTone[move.classification]} ${activeIndex === move.ply - 1 ? 'active' : ''}`}
-      onClick={() => onSelect(move.ply - 1)}
-    >
-      <span>{move.san}</span>
-      <i>{classificationLabels[move.classification]}</i>
-    </button>
-  );
-}
-
-function clampEval(value: number | null) {
-  if (value === null) return 0;
-  if (Math.abs(value) > 90000) return value > 0 ? 600 : -600;
-  return Math.max(-600, Math.min(600, value));
-}
-
-function clockBeforeMove(summary: ReviewSummary, side: 'white' | 'black', activeIndex: number) {
-  const activePly = summary.moves[activeIndex]?.ply ?? 1;
-  const color = side === 'white' ? 'w' : 'b';
-  const latestClock = [...summary.moves]
-    .reverse()
-    .find((move) => move.color === color && move.ply < activePly)?.clockAfter;
-
-  return formatClock(latestClock ?? initialClock(summary.timeControl));
+/** Clock for `color` in the position after `ply` moves. */
+function clockAt(game: ParsedGame, color: Color, ply: number): string {
+  for (let index = Math.min(ply, game.moves.length) - 1; index >= 0; index -= 1) {
+    if (game.moves[index].color === color && game.moveClocks[index]) {
+      return formatClock(game.moveClocks[index]);
+    }
+  }
+  return formatClock(initialClock(game.headers.TimeControl));
 }
 
 function initialClock(timeControl?: string) {
@@ -1183,27 +1090,10 @@ function initialClock(timeControl?: string) {
 
 function formatClock(clock?: string) {
   if (!clock) return '--:--';
-  const parts = clock.split(':').map((part) => Number(part));
-  if (parts.length === 3) {
-    const [, minutes, seconds] = parts;
-    return `${minutes}:${String(Math.floor(seconds)).padStart(2, '0')}`;
-  }
-
-  if (parts.length === 2) {
-    const [minutes, seconds] = parts;
-    return `${minutes}:${String(Math.floor(seconds)).padStart(2, '0')}`;
-  }
-
-  return clock;
-}
-
-function formatTimeControl(timeControl?: string) {
-  if (!timeControl) return '-';
-  const [base, increment] = timeControl.split('+');
-  const seconds = Number(base);
-  if (!Number.isFinite(seconds)) return timeControl;
-  const label = `${Math.floor(seconds / 60)} min`;
-  return increment ? `${label} + ${increment}s` : label;
+  const parts = clock.split(':').map(Number);
+  const [minutes, seconds] = parts.length === 3 ? [parts[0] * 60 + parts[1], parts[2]] : parts;
+  if (parts.length < 2 || !Number.isFinite(minutes) || !Number.isFinite(seconds)) return clock;
+  return `${minutes}:${String(Math.floor(seconds)).padStart(2, '0')}`;
 }
 
 function detectReviewUsername(username: string, sourceInfo: ChessComImportResult | null) {
@@ -1221,26 +1111,30 @@ function normalizeUsername(value: string) {
   return value.trim().replace(/^@/, '').toLowerCase();
 }
 
-function safeMove(game: Chess, move: { from: string; to: string; promotion?: string }) {
+function reviewThreads(): number {
+  if (!canUseThreads()) return 1;
+  return clampNumber((navigator.hardwareConcurrency || 4) - 2, 1, 4, 2);
+}
+
+function clampNumber(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+function readStorage(key: string): string | null {
   try {
-    return game.move(move);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function pairMoves(moves: ReviewMove[]) {
-  const pairs: Array<{ number: number; white?: ReviewMove; black?: ReviewMove }> = [];
-
-  moves.forEach((move) => {
-    const existing = pairs.find((pair) => pair.number === move.moveNumber);
-    const pair = existing ?? { number: move.moveNumber };
-    if (move.color === 'w') pair.white = move;
-    else pair.black = move;
-    if (!existing) pairs.push(pair);
-  });
-
-  return pairs;
+function writeStorage(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Settings just won't persist.
+  }
 }
 
 export default App;
