@@ -60,11 +60,14 @@ export class Engine {
   private current: Job | null = null;
   private multiPv = 1;
   private readonly createProcess: () => UciProcess;
-  private readonly threads: number;
 
-  constructor(options: { createProcess?: () => UciProcess; threads?: number } = {}) {
+  constructor(options: { createProcess?: () => UciProcess } = {}) {
     this.createProcess = options.createProcess ?? createStockfishWorker;
-    this.threads = options.threads ?? 1;
+  }
+
+  /** Loads the engine ahead of the first search. */
+  prepare(): Promise<void> {
+    return this.init();
   }
 
   analyze(fen: string, options: AnalyzeOptions): Promise<EngineAnalysis> {
@@ -174,7 +177,9 @@ export class Engine {
           this.handleLine(line);
         } else if (stage === 'uci' && line === 'uciok') {
           stage = 'ready';
-          process.send(`setoption name Threads value ${this.threads}`);
+          // Stays on the default single thread: in WebAssembly, extra search
+          // threads made fixed-depth searches 2-4x slower. Use EnginePool to
+          // spread work over cores instead.
           process.send('setoption name Hash value 32');
           process.send('isready');
         } else if (stage === 'ready' && line === 'readyok') {
@@ -234,6 +239,67 @@ export class Engine {
   }
 }
 
+/**
+ * Runs searches on several single-threaded engines at once. Searches start in
+ * the order they were requested, each on whichever engine frees up first.
+ */
+export class EnginePool {
+  private readonly idle: Engine[];
+  private readonly all: Engine[];
+  private readonly waiting: Array<{ start: (engine: Engine) => void }> = [];
+
+  constructor(size: number, options: { createProcess?: () => UciProcess } = {}) {
+    this.all = Array.from({ length: Math.max(1, size) }, () => new Engine(options));
+    this.idle = [...this.all];
+  }
+
+  prepare(): Promise<void> {
+    return Promise.all(this.all.map((engine) => engine.prepare())).then(() => undefined);
+  }
+
+  async analyze(fen: string, options: AnalyzeOptions): Promise<EngineAnalysis> {
+    const engine = await this.acquire(options.signal);
+    try {
+      return await engine.analyze(fen, options);
+    } finally {
+      this.release(engine);
+    }
+  }
+
+  dispose(): void {
+    this.waiting.splice(0);
+    this.all.forEach((engine) => engine.dispose());
+  }
+
+  private acquire(signal?: AbortSignal): Promise<Engine> {
+    if (signal?.aborted) return Promise.reject(abortError());
+    const engine = this.idle.pop();
+    if (engine) return Promise.resolve(engine);
+
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        start: (next: Engine) => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(next);
+        },
+      };
+      const onAbort = () => {
+        const index = this.waiting.indexOf(waiter);
+        if (index >= 0) this.waiting.splice(index, 1);
+        reject(abortError());
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.waiting.push(waiter);
+    });
+  }
+
+  private release(engine: Engine): void {
+    const next = this.waiting.shift();
+    if (next) next.start(engine);
+    else this.idle.push(engine);
+  }
+}
+
 function snapshot(job: Job, bestMove: string): EngineAnalysis {
   const lines = [...job.lines.entries()]
     .sort(([a], [b]) => a - b)
@@ -283,7 +349,7 @@ export function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
-export function canUseThreads(): boolean {
+function canUseThreads(): boolean {
   return Boolean(globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
 }
 

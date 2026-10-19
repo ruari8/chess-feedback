@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Engine, isAbortError, parseInfoLine, type UciProcess } from './engine';
+import { Engine, EnginePool, isAbortError, parseInfoLine, type UciProcess } from './engine';
 
 /** A scripted UCI process: searches finish only when the test says so. */
 function fakeProcess() {
@@ -143,5 +143,49 @@ describe('parseInfoLine', () => {
     });
     expect(parseInfoLine('info depth 5 score cp 10 upperbound pv e2e4')).toBeNull();
     expect(parseInfoLine('info depth 5 currmove e2e4 currmovenumber 1')).toBeNull();
+  });
+});
+
+describe('EnginePool', () => {
+  it('searches on every engine at once and queues the rest in order', async () => {
+    const fakes = [fakeProcess(), fakeProcess()];
+    let created = 0;
+    const pool = new EnginePool(2, { createProcess: () => fakes[created++].process });
+    const fenC = '8/8/8/8/8/8/8/K6k w - - 0 1';
+
+    const first = pool.analyze(fenA, { depth: 10 });
+    const second = pool.analyze(fenB, { depth: 10 });
+    const third = pool.analyze(fenC, { depth: 10 });
+    await flush();
+    expect(fakes.map((fake) => fake.searches())).toEqual([1, 1]);
+    const firstFake = fakes.find((fake) => fake.position === fenA)!;
+
+    firstFake.emit('info depth 10 multipv 1 score cp 30 pv e2e4');
+    firstFake.emit('bestmove e2e4');
+    await expect(first).resolves.toMatchObject({ fen: fenA });
+    await flush();
+    expect(firstFake.position).toBe(fenC);
+
+    firstFake.emit('bestmove a1a2');
+    await expect(third).resolves.toMatchObject({ fen: fenC });
+    const secondFake = fakes.find((fake) => fake !== firstFake)!;
+    secondFake.emit('bestmove e7e5');
+    await expect(second).resolves.toMatchObject({ fen: fenB });
+  });
+
+  it('drops queued searches when they are aborted', async () => {
+    const fake = fakeProcess();
+    const pool = new EnginePool(1, { createProcess: () => fake.process });
+    const controller = new AbortController();
+
+    const first = pool.analyze(fenA, { depth: 10 });
+    const second = pool.analyze(fenB, { depth: 10, signal: controller.signal });
+    controller.abort();
+    await expect(second).rejects.toSatisfy(isAbortError);
+
+    fake.emit('bestmove e2e4');
+    await expect(first).resolves.toMatchObject({ fen: fenA });
+    await flush();
+    expect(fake.searches()).toBe(1);
   });
 });

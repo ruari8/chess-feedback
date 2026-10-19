@@ -34,7 +34,7 @@ import {
   type ParsedGame,
   type ReviewMove,
 } from './chessReview';
-import { canUseThreads, Engine, isAbortError, type EngineAnalysis } from './engine';
+import { Engine, EnginePool, isAbortError, type EngineAnalysis } from './engine';
 import { loadOpeningBook, type OpeningBook } from './openings';
 import { loadReview, reviewCacheKey, saveReview } from './reviewCache';
 import { useEngineAnalysis } from './useEngineAnalysis';
@@ -127,8 +127,8 @@ function App() {
   const [status, setStatus] = useState('Ready');
   const [error, setError] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [reviewEngine] = useState(() => new Engine({ threads: reviewThreads() }));
-  const [liveEngine] = useState(() => new Engine({ threads: canUseThreads() ? 2 : 1 }));
+  const [reviewEngine] = useState(() => new EnginePool(reviewWorkers()));
+  const [liveEngine] = useState(() => new Engine());
   const abortRef = useRef<AbortController | null>(null);
   const practiceAbortRef = useRef<AbortController | null>(null);
   const autoStartedRef = useRef(false);
@@ -212,6 +212,10 @@ function App() {
         setPractice(null);
         setOrientationOverride(null);
 
+        // Load the engines and opening book while the game is being fetched.
+        const bookLoad = loadOpeningBook().catch(() => null);
+        void reviewEngine.prepare().catch(() => undefined);
+
         let currentPgn = pgnOverride ?? pgn;
         let nextSourceInfo = sourceOverride;
         const chessComGame = parseChessComGameUrl(currentPgn);
@@ -231,7 +235,7 @@ function App() {
         if (nextSourceInfo !== undefined) setSourceInfo(nextSourceInfo);
 
         const parsed = parsePgn(currentPgn);
-        const openingBook = await loadOpeningBook().catch(() => null);
+        const openingBook = await bookLoad;
         if (controller.signal.aborted) return;
 
         setGame(parsed);
@@ -248,15 +252,23 @@ function App() {
 
         setReviewed([]);
         const results: ReviewMove[] = [];
+        // Queue the whole game up front so every engine in the pool stays busy;
+        // results are still read back in move order.
         const analyses = new Map<string, Promise<EngineAnalysis>>();
         const analyze = (fen: string) => {
           let analysis = analyses.get(fen);
           if (!analysis) {
             analysis = reviewEngine.analyze(fen, { depth, multiPv: 2, signal: controller.signal });
+            // Rejections are handled where each result is awaited.
+            analysis.catch(() => undefined);
             analyses.set(fen, analysis);
           }
           return analysis;
         };
+        parsed.moves.forEach((move) => {
+          analyze(move.before);
+          analyze(move.after);
+        });
         let inBook = parsed.startingFen === startFen;
 
         for (let index = 0; index < parsed.moves.length; index += 1) {
@@ -1115,8 +1127,7 @@ function normalizeUsername(value: string) {
   return value.trim().replace(/^@/, '').toLowerCase();
 }
 
-function reviewThreads(): number {
-  if (!canUseThreads()) return 1;
+function reviewWorkers(): number {
   return clampNumber((navigator.hardwareConcurrency || 4) - 2, 1, 4, 2);
 }
 
