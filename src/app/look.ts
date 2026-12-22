@@ -21,6 +21,7 @@ export const themes: Theme[] = [
 
 /** Each has a folder in assets/pieces with 12 SVGs and a set.css. */
 export const pieceSets: PieceSet[] = [
+  { id: 'classic', name: 'Classic' },
   { id: 'club', name: 'Club' },
   { id: 'pixel', name: 'Pixel' },
   { id: 'cut', name: 'Cut paper' },

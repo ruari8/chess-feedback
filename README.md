@@ -32,7 +32,7 @@ Live app: [chess.ruari.dev](https://chess.ruari.dev)
 
 **Progress** tracks ratings, accuracy, the causes of your mistakes, how they relate to time spent and stage of the game, and your score in each opening.
 
-**Looks:** five themes (Mamba, Arcade, Print shop, Grand prix, Cherry blossom), each with its own pieces. Mix them however you like in Settings.
+**Looks:** five themes (Mamba, Arcade, Print shop, Grand prix, Cherry blossom), each with its own pieces, plus a Classic set. Mix them however you like in Settings, with a board to see how they look together.
 
 Everything is stored in the browser's IndexedDB. There is no account and no server. Use **Settings > Download backup** to move it to another machine.
 
@@ -166,7 +166,7 @@ docker compose -f compose.caddy.yaml up -d --build
 - Stockfish.js 19 (`public/engine/`) is GPLv3; see `public/engine/COPYING.txt`.
 - Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). Rebuild `public/openings.json` from `data/openings/*.tsv` with `node scripts/build-openings.mjs`.
 - Puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). Rebuild `public/puzzle-data/` with `node scripts/build-puzzles.mjs <lichess_db_puzzle.csv>`.
-- Club is recoloured from the rhosgfx set (CC0). Pixel, Cut paper, Apex and Lacquer were drawn for this app (MIT). The typeface is Archivo (OFL).
+- Club is recoloured from the rhosgfx set (CC0). Classic, Pixel, Cut paper, Apex and Lacquer were drawn for this app (MIT). The typeface is Archivo (OFL).
 
 ## License
 

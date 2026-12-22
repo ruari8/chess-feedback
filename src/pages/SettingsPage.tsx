@@ -4,7 +4,7 @@ import { createBackup, restoreBackup } from '../data/backup';
 import { library, setUsername, syncGames } from '../data/library';
 import { useStore } from '../data/store';
 import { planStore, setWorkload, workloads, type Workload } from '../training/plan';
-import '../components/board.css';
+import { Board } from '../components/Board';
 import './settings.css';
 
 export default function SettingsPage() {
@@ -107,6 +107,12 @@ export default function SettingsPage() {
   );
 }
 
+/** A normal middlegame with every kind of piece on it, a move just played and one suggested. */
+const sample = {
+  fen: 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQ - 0 7',
+  lastMove: 'e8g8',
+  arrows: [{ uci: 'c1g5', tone: 'best' as const }],
+};
 const previewRows = [['bR', 'bN', 'bQ', 'bK'], ['wP', 'wB', 'wQ', 'wK']];
 
 function Looks() {
@@ -119,24 +125,32 @@ function Looks() {
   return (
     <section>
       <h2>Look</h2>
-      <div className="looks" role="radiogroup" aria-label="Theme">
-        {themes.map(({ id, name }) => (
-          <label key={id} className="look" data-theme={id} data-pieces={piecesOf({ theme: id, pieces })}>
-            <input type="radio" name="theme" checked={theme === id} onChange={() => setLook({ theme: id })} />
-            <PreviewBoard rows={previewRows} />
-            <strong>{name}</strong>
-          </label>
-        ))}
-      </div>
-      <h3>Pieces</h3>
-      <div className="looks sets" role="radiogroup" aria-label="Pieces">
-        {[{ id: null, name: 'Same as the theme' }, ...pieceSets].map(({ id, name }) => (
-          <label key={id} className="look" data-pieces={id ?? themeOf(theme).pieces}>
-            <input type="radio" name="pieces" checked={pieces === id} onChange={() => setLook({ pieces: id })} />
-            <PreviewBoard rows={[['wK', 'bQ', 'wN', 'bP']]} />
-            <strong>{name}</strong>
-          </label>
-        ))}
+      <div className="look-picker">
+        <div className="look-sample" inert>
+          <Board fen={sample.fen} orientation="w" lastMove={sample.lastMove} arrows={sample.arrows} />
+        </div>
+        <div className="look-choices">
+          <h3>Theme</h3>
+          <div className="looks" role="radiogroup" aria-label="Theme">
+            {themes.map(({ id, name }) => (
+              <label key={id} className="look" data-theme={id} data-pieces={piecesOf({ theme: id, pieces })}>
+                <input type="radio" name="theme" checked={theme === id} onChange={() => setLook({ theme: id })} />
+                <PreviewBoard rows={previewRows} />
+                <strong>{name}</strong>
+              </label>
+            ))}
+          </div>
+          <h3>Pieces</h3>
+          <div className="looks sets" role="radiogroup" aria-label="Pieces">
+            {[{ id: null, name: 'Same as the theme' }, ...pieceSets].map(({ id, name }) => (
+              <label key={id} className="look" data-pieces={id ?? themeOf(theme).pieces}>
+                <input type="radio" name="pieces" checked={pieces === id} onChange={() => setLook({ pieces: id })} />
+                <PreviewBoard rows={[['wK', 'bQ', 'wN', 'bP']]} />
+                <strong>{name}</strong>
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );
