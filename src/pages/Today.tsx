@@ -134,7 +134,7 @@ function Dashboard() {
             {left === 0
               ? 'Extra reps are still open. Otherwise go and play, and use it.'
               : mistakesGoal > 0
-                ? "A game, your own mistakes, and tactics. Do all three and today's square lights up in full."
+                ? "A game, your own mistakes, and tactics. Do all three to fill today's square."
                 : 'A game and some tactics. Your own mistakes join in when there are some due.'}
           </p>
         </div>

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pieceSets, themes } from './look';
 
 const css = readFileSync('src/themes.css', 'utf8');
@@ -59,5 +59,27 @@ describe('looks', () => {
         expect(styles).toContain(`--${color}${type}: url('./${color}${type}.svg')`);
       }
     }
+  });
+
+  describe('saved choice', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    });
+    const load = async (saved: string | null) => {
+      vi.resetModules();
+      vi.stubGlobal('localStorage', { getItem: () => saved });
+      return (await import('./look')).look.get();
+    };
+
+    it('comes back on the next visit', async () => {
+      const theme = themes.at(-1)!.id;
+      const pieces = pieceSets.at(-1)!.id;
+      expect(await load(JSON.stringify({ theme, pieces }))).toEqual({ theme, pieces });
+    });
+
+    it.each([null, 'not json', 'null', '{"theme":"gone","pieces":"gone"}'])('falls back to the default for %s', async (saved) => {
+      expect(await load(saved)).toEqual({ theme: themes[0].id, pieces: null });
+    });
   });
 });

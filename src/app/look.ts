@@ -11,10 +11,21 @@ export type Theme = {
 export type PieceSet = { id: string; name: string };
 
 /** Colours are in themes.css. */
-export const themes: Theme[] = [{ id: 'mamba', name: 'Mamba', pieces: 'club', ground: '#1c0e38' }];
+export const themes: Theme[] = [
+  { id: 'mamba', name: 'Mamba', pieces: 'club', ground: '#1c0e38' },
+  { id: 'arcade', name: 'Arcade', pieces: 'pixel', ground: '#101437' },
+  { id: 'tournament', name: 'Tournament', pieces: 'turned', ground: '#10281f' },
+  { id: 'print', name: 'Print shop', pieces: 'cut', ground: '#fdeff3' },
+  { id: 'sea', name: 'Deep sea', pieces: 'club', ground: '#04222e' },
+];
 
 /** Each has a folder in assets/pieces with 12 SVGs and a set.css. */
-export const pieceSets: PieceSet[] = [{ id: 'club', name: 'Club' }];
+export const pieceSets: PieceSet[] = [
+  { id: 'club', name: 'Club' },
+  { id: 'pixel', name: 'Pixel' },
+  { id: 'turned', name: 'Turned' },
+  { id: 'cut', name: 'Cut paper' },
+];
 
 /** `pieces` is null to go with the theme. */
 type Look = { theme: string; pieces: string | null };
@@ -23,10 +34,10 @@ type Look = { theme: string; pieces: string | null };
 const storageKey = 'chess-feedback:look';
 const styles = import.meta.glob('../assets/pieces/*/set.css');
 
-export const look = createStore<Look>(read());
-
 export const themeOf = (id: string) => themes.find((theme) => theme.id === id) ?? themes[0];
 export const piecesOf = ({ theme, pieces }: Look) => pieceSets.find((set) => set.id === pieces)?.id ?? themeOf(theme).pieces;
+
+export const look = createStore<Look>(read());
 
 export function setLook(changes: Partial<Look>): void {
   look.set(changes);
@@ -66,10 +77,11 @@ export function followLook(): void {
 }
 
 function read(): Look {
+  let saved: Partial<Look> | null = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Look>;
-    return { theme: themeOf(saved.theme ?? '').id, pieces: pieceSets.some((set) => set.id === saved.pieces) ? saved.pieces! : null };
+    saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Partial<Look> | null;
   } catch {
-    return { theme: themes[0].id, pieces: null };
+    // Unreadable or not allowed. Start from the default.
   }
+  return { theme: themeOf(saved?.theme ?? '').id, pieces: pieceSets.find((set) => set.id === saved?.pieces)?.id ?? null };
 }
