@@ -161,7 +161,7 @@ docker compose -f compose.caddy.yaml up -d --build
 - Stockfish.js 19 (`public/engine/`) is GPLv3; see `public/engine/COPYING.txt`.
 - Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). Rebuild `public/openings.json` from `data/openings/*.tsv` with `node scripts/build-openings.mjs`.
 - Puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). Rebuild `public/puzzle-data/` with `node scripts/build-puzzles.mjs <lichess_db_puzzle.csv>`.
-- Pieces are recoloured from the rhosgfx set (CC0). The typeface is Archivo (OFL).
+- Club is recoloured from the rhosgfx set (CC0). Apex, Jelly, Lacquer and Pocket are original designs (MIT). The typeface is Archivo (OFL).
 
 ## License
 

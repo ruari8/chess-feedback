@@ -17,6 +17,10 @@ export const themes: Theme[] = [
   { id: 'tournament', name: 'Tournament', pieces: 'turned', ground: '#10281f' },
   { id: 'print', name: 'Print shop', pieces: 'cut', ground: '#fdeff3' },
   { id: 'sea', name: 'Deep sea', pieces: 'club', ground: '#04222e' },
+  { id: 'grand-prix', name: 'Grand prix', pieces: 'apex', ground: '#062e28' },
+  { id: 'soda', name: 'Soda pop', pieces: 'jelly', ground: '#082c80' },
+  { id: 'blossom', name: 'Cherry blossom', pieces: 'lacquer', ground: '#fff6f8' },
+  { id: 'cartridge', name: 'Cartridge', pieces: 'pocket', ground: '#ffdf68' },
 ];
 
 /** Each has a folder in assets/pieces with 12 SVGs and a set.css. */
@@ -25,6 +29,10 @@ export const pieceSets: PieceSet[] = [
   { id: 'pixel', name: 'Pixel' },
   { id: 'turned', name: 'Turned' },
   { id: 'cut', name: 'Cut paper' },
+  { id: 'apex', name: 'Apex' },
+  { id: 'jelly', name: 'Jelly' },
+  { id: 'lacquer', name: 'Lacquer' },
+  { id: 'pocket', name: 'Pocket' },
 ];
 
 /** `pieces` is null to go with the theme. */
