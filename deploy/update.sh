@@ -78,8 +78,8 @@ build() {
 
 switch_to() {
   local new=$1 old=$2
-  # In place before the page that asks for them. -n leaves files that are being served alone.
-  cp -Rn "releases/$new/assets/." releases/assets/ || return 1
+  # In place before the page that asks for them. Files already being served are left alone.
+  cp -R --update=none "releases/$new/assets/." releases/assets/ || return 1
   # Counts the 30 days from when a version was last served, not from when it was built.
   (cd "releases/$new/assets" && find . -type f) | (cd releases/assets && xargs touch -c)
   if [ -d "releases/$old/assets" ]; then (cd "releases/$old/assets" && find . -type f) | (cd releases/assets && xargs touch -c); fi
