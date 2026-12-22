@@ -228,6 +228,31 @@ export function materialFor(board: Board, color: Color): number {
   }, 0);
 }
 
+const takenOrder = 'pbnrq';
+
+/**
+ * What each side has captured by the last of these positions, one move apart, as piece
+ * letters from pawns up. Following the moves keeps promotions right: comparing with a
+ * full set would call a new queen the old one and count its pawn as taken.
+ */
+export function takenPieces(fens: string[]): Record<Color, string> {
+  const taken: Record<Color, string[]> = { w: [], b: [] };
+  let before = fens[0];
+  for (const after of fens.slice(1)) {
+    const mover: Color = before.split(' ')[1] === 'b' ? 'b' : 'w';
+    const own = (piece: string | null) => isColor(piece, opposite(mover));
+    const left = parseBoard(after).filter(own);
+    for (const piece of parseBoard(before).filter(own)) {
+      const found = left.indexOf(piece);
+      if (found >= 0) left.splice(found, 1);
+      else taken[mover].push(piece!.toLowerCase());
+    }
+    before = after;
+  }
+  const list = (color: Color) => taken[color].sort((a, b) => takenOrder.indexOf(a) - takenOrder.indexOf(b)).join('');
+  return { w: list('w'), b: list('b') };
+}
+
 export function squareBetween(a: number, b: number, middle: number): boolean {
   const dx = Math.sign((b & 7) - (a & 7));
   const dy = Math.sign((b >> 3) - (a >> 3));

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FlipVertical2, 
 import { Chess } from 'chess.js';
 import { Link } from '../app/Link';
 import { useSearch } from '../app/router';
-import { materialFor, parseBoard } from '../chess/board';
+import { materialFor, parseBoard, takenPieces } from '../chess/board';
 import { explainMove, type ErrorTag } from '../chess/coach';
 import { extendLine, lineFen, lineFrom, type Line } from '../chess/line';
 import { isError, moveToUci, parsePgn, scoreToWhiteCp, sideToMove, uciToSan, type Color, type ReviewMove } from '../chess/review';
@@ -116,6 +116,15 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
 
   const gameFen = !parsed ? new Chess().fen() : ply === 0 ? parsed.startingFen : parsed.moves[ply - 1].after;
   const fen = line ? lineFen(line) : (retry.fen ?? gameFen);
+  const taken = useMemo(() => {
+    if (!parsed) return { w: '', b: '' };
+    const played = [parsed.startingFen, ...parsed.moves.map((item) => item.after)];
+    const root = line ? line.startFen : fen;
+    const at = played.indexOf(root);
+    // A move tried in a retry isn't in the game, so it follows the position it was tried from.
+    const path = at >= 0 ? played.slice(0, at + 1) : [...played.slice(0, retryPly ?? ply + 1), root];
+    return takenPieces(line ? [...path, ...line.moves.slice(0, line.cursor).map((item) => item.fen)] : path);
+  }, [parsed, line, fen, retryPly, ply]);
   const explanation = useMemo(() => (move ? explainMove(move, you) : null), [move, you]);
   const moments = useMemo(() => keyMoments(moves, you), [moves, you]);
 
@@ -227,6 +236,7 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
       elo={color === 'w' ? game.whiteElo : game.blackElo}
       color={color}
       clock={clockAt(parsed.clocks, clockPly, color)}
+      taken={taken[color]}
       lead={color === 'w' ? lead : -lead}
       toMove={sideToMove(fen) === color}
     />
