@@ -1,7 +1,8 @@
 import { Chess, type Move } from 'chess.js';
-import { applyUci, captureGain, opposite, parseBoard, pieceValue, squareIndex, type Color } from './board';
+import { captureGain, opposite, parseBoard, squareIndex, type Color } from './board';
 import type { EngineAnalysis, EngineScore } from './engine';
-import { lastingGain, materialSwing, readLine } from './tactics';
+import { sacrificeOf } from './sacrifice';
+import { lastingGain, readLine } from './tactics';
 
 export type { Color };
 
@@ -44,6 +45,17 @@ export type ReviewMove = {
   spent?: number;
   /** This move ended the game by repeating the position a third time. */
   repetition?: boolean;
+  /** A sacrifice that would have worked here, when another move was played. */
+  chance?: Chance;
+};
+
+export type Chance = {
+  uci: string;
+  san: string;
+  /** Best play from the position before the move, starting with the sacrifice. */
+  pv: string[];
+  /** Winning chances (0-100) after it. */
+  win: number;
 };
 
 export type ParsedGame = {
@@ -154,8 +166,9 @@ export function reviewMove(params: {
   spent?: number;
   /** The move ended the game by repetition, which the engine can't know from the position alone. */
   repetition?: boolean;
+  chance?: Chance | null;
 }): ReviewMove {
-  const { ply, move, before, after, bookMove = false, clock, spent, repetition = false } = params;
+  const { ply, move, before, after, bookMove = false, clock, spent, repetition = false, chance } = params;
   const mover = move.color;
   const uci = moveToUci(move);
   const { bestLine, evalBefore } = repetition ? bestAtRepetition(move, before) : { bestLine: before.lines[0], evalBefore: evaluatePosition(move.before, before) };
@@ -182,6 +195,7 @@ export function reviewMove(params: {
     clock,
     spent,
     ...(repetition ? { repetition } : {}),
+    ...(chance && chance.uci !== uci ? { chance } : {}),
   };
   const second = before.lines.find((line) => line !== bestLine && line.pv[0] !== bestUci);
   const winSecond = second ? winChanceFor(mover, scoreToWhiteCp(second.score, before.fen)) : null;
@@ -231,8 +245,9 @@ function classify(
   if (loss < 5 && slip >= 300 && move.winAfter < 50) return 'inaccuracy';
   if (loss < 2 && slip >= 200) return 'good';
 
+  // Without the sacrifice, the best on offer was the next move down, or the engine's own pick.
+  if (loss < soundLoss && isBrilliant(move.winAfter, isBest ? (winSecond ?? 0) : move.winBefore) && sacrificeOf(move.before, move.uci, move.replyPv)) return 'brilliant';
   if (isBest || loss < 1) {
-    if (isSacrifice(move) && move.winAfter >= 50 && (winSecond ?? 0) < 90) return 'brilliant';
     const onlyMove = winSecond !== null && move.winBefore - winSecond >= 20 && move.winBefore < 97;
     return onlyMove && isBest && !isObviousRecapture(move) ? 'great' : 'best';
   }
@@ -244,6 +259,12 @@ function classify(
   return loss < 20 ? 'mistake' : 'blunder';
 }
 
+/** Winning chances a sacrifice may cost and still be as good as anything else. */
+export const soundLoss = 3;
+
+/** A sacrifice only impresses if it leaves you no worse than level, and you weren't winning easily without it. */
+export const isBrilliant = (winAfter: number, winWithout: number) => winAfter >= 50 && winWithout < 90;
+
 /** Centipawns given up, from the mover's side. */
 function evaluationLoss(move: Omit<ReviewMove, 'classification'>): number {
   if (move.evalBefore === null || move.evalAfter === null) return 0;
@@ -252,22 +273,6 @@ function evaluationLoss(move: Omit<ReviewMove, 'classification'>): number {
 
 function losesMaterial(move: Omit<ReviewMove, 'classification'>): boolean {
   return lastingGain(move.before, [move.uci, ...move.replyPv], opposite(move.color)) >= 0.9;
-}
-
-/** The moved piece can be taken for a real loss of material, it isn't won straight back, and that's fine. */
-function isSacrifice(move: Pick<ReviewMove, 'before' | 'uci' | 'color' | 'replyPv' | 'after'>): boolean {
-  const before = parseBoard(move.before);
-  const from = squareIndex(move.uci.slice(0, 2));
-  const to = squareIndex(move.uci.slice(2, 4));
-  if (pieceValue(before[from]) < 3 || pieceValue(before[from]) > 9 || move.uci[4]) return false;
-  const enemy = opposite(move.color);
-  const taken = pieceValue(before[to]);
-  const offered = captureGain(applyUci(before, move.uci), to, enemy) - taken;
-  const reply = readLine(move.after, move.replyPv, 4);
-  const mates = readLine(move.after, move.replyPv).at(-1)?.san.endsWith('#') ?? false;
-  if (!mates && materialSwing(reply, enemy) - taken < 1) return false;
-  // A piece that was already lost where it stood isn't being sacrificed.
-  return offered >= 2 && captureGain(before, from, enemy) < offered;
 }
 
 /** Taking something for free is good, but not worth a "great". */

@@ -17,7 +17,8 @@ import {
   type Board,
   type Color,
 } from './board';
-import { fullMoveNumber, isError, mateIn, type ReviewMove } from './review';
+import { fullMoveNumber, isError, mateIn, uciToSan, type ReviewMove } from './review';
+import { sacrificeOf } from './sacrifice';
 import {
   findMotifs,
   isBackRankMateLine,
@@ -286,12 +287,12 @@ function explainGoodMove(move: ReviewMove, voice: Voice): Explanation {
       headline = move.classification === 'excellent' ? 'Nearly perfect' : 'Good enough';
   }
 
-  if (idea) body.push(`${move.san} ${idea.text}.`);
+  if (move.classification === 'brilliant') body.push(...explainSacrifice(move.before, [move.uci, ...move.replyPv], voice));
+  else if (idea) body.push(`${move.san} ${idea.text}.`);
   if (move.classification === 'great') body.push('Everything else gives up a big part of the position.');
-  if (move.classification === 'brilliant') {
-    body.push(`Taking the ${pieceName(parseBoard(move.after)[squareIndex(move.uci.slice(2, 4))]!)} doesn't help ${object(opposite(move.color), voice)}.`);
-  }
-  if ((move.classification === 'excellent' || move.classification === 'good') && move.bestSan && move.bestSan !== move.san) {
+  // The better move being a brilliant one is worth finding for yourself.
+  const keepQuiet = move.chance?.uci === move.bestUci;
+  if ((move.classification === 'excellent' || move.classification === 'good') && move.bestSan && move.bestSan !== move.san && !keepQuiet) {
     const better = describeIdea(move.before, move.bestUci, voice, move.bestPv);
     body.push(`${move.bestSan} was slightly better${better ? `: it ${better.text}` : ''}.`);
   }
@@ -307,6 +308,36 @@ function explainGoodMove(move: ReviewMove, voice: Voice): Explanation {
     );
   }
   return { headline, body, tag: null, theme: null, focus };
+}
+
+/** What a sacrifice gives up, and what happens to whoever takes it. `pv` starts with the sacrifice. */
+export function explainSacrifice(fen: string, pv: string[], voice: Voice): string[] {
+  const [uci, reply] = pv;
+  const san = uciToSan(fen, uci);
+  const offer = sacrificeOf(fen, uci, pv.slice(1));
+  if (!offer) return [`${san} gives up material for a stronger position.`];
+  const me = parseBoard(fen)[squareIndex(uci.slice(0, 2))]! < 'a' ? 'w' : 'b';
+  const enemy = opposite(me);
+  const piece = pieceName(offer.piece);
+  const moved = offer.square === uci.slice(2, 4);
+  const story = [moved ? `${san} puts ${owner(me, voice)} ${piece} where it can be taken, on purpose.` : `${san} leaves ${owner(me, voice)} ${piece} on ${offer.square} to be taken, on purpose.`];
+
+  if (reply?.slice(2, 4) !== offer.square) {
+    story.push(`Taking it is no better for ${object(enemy, voice)} than leaving it alone.`);
+    return story;
+  }
+  const steps = materialLine(fen, pv);
+  const all = readLine(fen, pv);
+  const gain = lastingGain(fen, pv, me);
+  if (all.at(-1)?.san.endsWith('#')) {
+    story.push(`Take it, and it's mate: ${all.slice(1).map((step) => step.san).join(' ')}.`);
+  } else if (gain >= 0.9) {
+    const name = materialName(gain, takenBy(steps, me), takenBy(steps, enemy));
+    story.push(`Take it, and ${subject(me, voice)} ${verb('come', voice)} out ahead by ${name}.`);
+  } else {
+    story.push(`If ${subject(enemy, voice)} ${verb('take', voice)} it, the position ${subject(me, voice)} ${verb('get', voice)} is worth more than what ${subject(me, voice)} gave up.`);
+  }
+  return story;
 }
 
 function explainError(move: ReviewMove, voice: Voice): Explanation {

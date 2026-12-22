@@ -1,35 +1,37 @@
 import type { ReactNode } from 'react';
 import { Eye, Lightbulb, RotateCcw } from 'lucide-react';
+import { pieceName } from '../chess/board';
 import { lineLabels, moveLabel, pvToSan, sideToMove, type ReviewMove } from '../chess/review';
 import type { Retry } from '../training/useRetry';
 
 /** The words and buttons beside the board while replaying one of your mistakes. */
 export function RetryPanel({ move, retry, context, why, next }: { move: ReviewMove; retry: Retry; context?: ReactNode; /** What was wrong with the move from the game. */ why?: string; next: ReactNode }) {
   const finished = retry.status === 'solved' || retry.status === 'shown';
+  const { chance } = retry;
   const side = sideToMove(move.before) === 'w' ? 'White' : 'Black';
 
   return (
     <div className="coach" aria-live="polite">
       {retry.status === 'wrong' || retry.status === 'solved' ? (
-        <h2 className={retry.status === 'solved' ? 'gold' : 'hot'}>{retry.verdict?.headline}</h2>
+        <h2 className={retry.status === 'solved' ? (chance ? 'brilliant' : 'gold') : 'hot'}>{retry.verdict?.headline}</h2>
       ) : retry.status === 'shown' ? (
-        <h2>It was {move.bestSan}</h2>
+        <h2>It was {chance?.san ?? move.bestSan}</h2>
       ) : (
-        <h2>Find a better move</h2>
+        <h2>{chance ? 'Find the brilliant move' : 'Find a better move'}</h2>
       )}
 
       {retry.status === 'solving' || retry.status === 'checking' ? (
         <>
           <p>
-            You played <b>{moveLabel(move.before, move.san)}</b> here as {side}. What should you have done?
+            You played <b>{moveLabel(move.before, move.san)}</b> here as {side}. {chance ? 'Something could have been given up, and it works.' : 'What should you have done?'}
           </p>
           {context}
-          {retry.hints >= 1 && retry.idea ? <p className="coach-hint">{hintText(retry.idea.headline, move)}</p> : null}
+          {retry.hints >= 1 ? <p className="coach-hint">{chance ? `Give up a ${pieceName(retry.offered ?? 'n')}.` : hintText(retry.hintHeadline, move)}</p> : null}
         </>
       ) : (
-        <p>{retry.status === 'shown' ? retry.idea?.body[0] : retry.verdict?.text}</p>
+        <p>{retry.status === 'shown' ? retry.reason : retry.verdict?.text}</p>
       )}
-      {finished ? <p className="line-text">{lineLabels(move.before, pvToSan(move.before, move.bestPv, 6)).join(' ')}</p> : null}
+      {finished ? <p className="line-text">{lineLabels(move.before, pvToSan(move.before, chance?.pv ?? move.bestPv, 6)).join(' ')}</p> : null}
       {finished && why ? (
         <p>
           In the game you played <b>{moveLabel(move.before, move.san)}</b>. {why}

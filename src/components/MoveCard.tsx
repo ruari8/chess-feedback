@@ -1,5 +1,5 @@
 import { FastForward, RotateCcw } from 'lucide-react';
-import type { Explanation } from '../chess/coach';
+import { explainSacrifice, type Explanation } from '../chess/coach';
 import { isError, lineLabels, moveLabel, pvToSan, scoreLabel, type ReviewMove } from '../chess/review';
 import { classificationNames } from './classificationNames';
 import { Glyph } from './Glyph';
@@ -15,6 +15,8 @@ export function MoveCard({
   onRetry,
   onShowBest,
   onShowReply,
+  onHunt,
+  onShowChance,
 }: {
   move: ReviewMove | undefined;
   explanation: Explanation | null;
@@ -26,6 +28,9 @@ export function MoveCard({
   onRetry: () => void;
   onShowBest: () => void;
   onShowReply: () => void;
+  /** Look for the sacrifice that was missed here. */
+  onHunt: () => void;
+  onShowChance: () => void;
 }) {
   if (!move || !explanation) {
     return (
@@ -39,6 +44,9 @@ export function MoveCard({
 
   const error = isError(move);
   const off = error || move.classification === 'inaccuracy';
+  const chance = yours ? move.chance : undefined;
+  // The card has already named the best move, so there's nothing left to find.
+  const told = chance?.uci === move.bestUci && off;
   return (
     <div className="coach" aria-live="polite">
       <p className="coach-move">
@@ -55,6 +63,25 @@ export function MoveCard({
         <button type="button" className="line-button" onClick={onShowBest} title="Play this line on the board">
           {lineLabels(move.before, pvToSan(move.before, move.bestPv, 5)).join(' ')}
         </button>
+      ) : null}
+      {chance ? (
+        <section className="chance">
+          <h3>
+            <Glyph classification="brilliant" />
+            {told ? `${chance.san} would have been brilliant` : 'There was a brilliant move here'}
+          </h3>
+          <p>{told ? explainSacrifice(move.before, chance.pv, { you: move.color }).join(' ') : 'You could have given something up and got away with it. Can you see how?'}</p>
+          <div className="actions">
+            {told ? null : (
+              <button type="button" className="button" onClick={onHunt}>
+                Find it
+              </button>
+            )}
+            <button type="button" className="button quiet" onClick={onShowChance}>
+              Show me
+            </button>
+          </div>
+        </section>
       ) : null}
       <div className="actions">
         {error && yours ? (

@@ -1,4 +1,5 @@
 import { Engine, EnginePool, isAbortError, type EngineAnalysis } from '../chess/engine';
+import { findChance } from '../chess/chance';
 import { loadOpeningBook } from '../chess/openings';
 import { parsePgn, reviewMove, timeSpent, type ReviewMove } from '../chess/review';
 import { addMistakes } from '../training/cards';
@@ -167,16 +168,24 @@ async function reviewGame(gameId: string, signal: AbortSignal): Promise<void> {
     analyses.set(fen, analysis);
   }
 
+  // Missed sacrifices are only worth knowing about on your own side.
+  const chances = parsed.moves.map((move) => {
+    if (game.you && move.color !== game.you) return null;
+    const chance = analyses.get(move.before)!.then((known) => (signal.aborted ? null : findChance(move.before, known, (fen, options) => engines.analyze(fen, options), { ...search, signal })));
+    chance.catch(() => undefined);
+    return chance;
+  });
+
   const moves: ReviewMove[] = [];
   const publish = throttle(() => {
     if (!signal.aborted && reviewer.get().activeId === gameId) reviewer.set({ moves: [...moves] });
   });
   let inBook = book !== null;
   for (const [index, move] of parsed.moves.entries()) {
-    const [before, after] = await Promise.all([analyses.get(move.before)!, analyses.get(move.after)!]);
+    const [before, after, chance] = await Promise.all([analyses.get(move.before)!, analyses.get(move.after)!, chances[index]]);
     inBook = inBook && book!.isBook(move.after);
     moves.push(
-      reviewMove({ ply: index + 1, move, before, after, bookMove: inBook, clock: parsed.clocks[index], spent: spent[index], repetition: parsed.repetition && index === parsed.moves.length - 1 }),
+      reviewMove({ ply: index + 1, move, before, after, bookMove: inBook, clock: parsed.clocks[index], spent: spent[index], repetition: parsed.repetition && index === parsed.moves.length - 1, chance }),
     );
     publish();
   }

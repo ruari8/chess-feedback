@@ -90,6 +90,7 @@ export function SummaryPanel({
                   <span>
                     {game.you && move.color !== game.you ? 'Them: ' : ''}
                     {explainMove(move, game.you).headline}
+                    {move.chance && move.color === game.you ? <em>There was a brilliant move here</em> : null}
                   </span>
                 </button>
               </li>

@@ -97,6 +97,8 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
   const [flipped, setFlipped] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
   const [retryPly, setRetryPly] = useState<number | null>(null);
+  /** The retry is for the brilliant move that was there, not just a better one. */
+  const [hunting, setHunting] = useState(false);
   const [showThreat, setShowThreat] = useState(false);
   /** Ply of the move picked on the Opening tab. */
   const [openingPly, setOpeningPly] = useState<number | null>(null);
@@ -110,12 +112,12 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
   const orientation: Color = (you === 'b') !== flipped ? 'b' : 'w';
   const move = ply > 0 ? moves[ply - 1] : undefined;
   const retryMove = retryPly !== null ? (moves[retryPly - 1] ?? null) : null;
-  const retry = useRetry(retryMove);
+  const retry = useRetry(retryMove, hunting ? retryMove?.chance : null);
 
   const gameFen = !parsed ? new Chess().fen() : ply === 0 ? parsed.startingFen : parsed.moves[ply - 1].after;
   const fen = line ? lineFen(line) : (retry.fen ?? gameFen);
   const explanation = useMemo(() => (move ? explainMove(move, you) : null), [move, you]);
-  const moments = useMemo(() => keyMoments(moves), [moves]);
+  const moments = useMemo(() => keyMoments(moves, you), [moves, you]);
 
   const live = useEngineAnalysis(line ? liveEngine : null, line ? fen : null, { depth: 20, multiPv: 3 });
   const threatFen = useMemo(() => (showThreat && !retryMove ? passedFen(fen) : null), [showThreat, retryMove, fen]);
@@ -241,7 +243,7 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
             orientation={orientation}
             lastMove={lastMove}
             arrows={arrows}
-            badge={!line && !retryMove && !inOpening && move ? { square: move.uci.slice(2, 4), classification: move.classification } : null}
+            badge={!line && retry.chance && retry.status === 'solved' ? { square: retry.chance.uci.slice(2, 4), classification: 'brilliant' } : !line && !retryMove && !inOpening && move ? { square: move.uci.slice(2, 4), classification: move.classification } : null}
             focus={!line && !retryMove && !inOpening && !threatUci && explanation?.tag ? explanation.focus : undefined}
             hint={line ? null : retry.hintSquare}
             movable={retryMove && !line ? (retry.status === 'solving' ? retryMove.color : null) : 'both'}
@@ -338,7 +340,15 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
                   yours={move?.color === you}
                   next={nextMoment ?? null}
                   onNext={() => goTo(nextMoment ? nextMoment.ply : ply + 1)}
-                  onRetry={() => setRetryPly(ply)}
+                  onRetry={() => {
+                    setHunting(false);
+                    setRetryPly(ply);
+                  }}
+                  onHunt={() => {
+                    setHunting(true);
+                    setRetryPly(ply);
+                  }}
+                  onShowChance={() => move?.chance && setLine(lineFrom(move.before, move.chance.pv.slice(0, 8)))}
                   onShowBest={() => move && setLine(lineFrom(move.before, move.bestPv.slice(0, 8)))}
                   onShowReply={() => move && setLine(lineFrom(move.after, move.replyPv.slice(0, 8)))}
                 />
@@ -353,11 +363,12 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
   );
 }
 
-/** The moves that decided the game, for either side, in order. */
-function keyMoments(moves: ReviewMove[]): ReviewMove[] {
-  const swing = (move: ReviewMove) => (isError(move) ? move.winBefore - move.winAfter : 12);
+/** The moves that decided the game, for either side, in order, and the brilliant ones you missed. */
+function keyMoments(moves: ReviewMove[], you: Color | null): ReviewMove[] {
+  const missed = (move: ReviewMove) => move.chance !== undefined && move.color === you;
+  const swing = (move: ReviewMove) => (missed(move) || move.classification === 'brilliant' ? 100 : isError(move) ? move.winBefore - move.winAfter : 12);
   return moves
-    .filter((move) => isError(move) || move.classification === 'brilliant' || move.classification === 'great')
+    .filter((move) => isError(move) || move.classification === 'brilliant' || move.classification === 'great' || missed(move))
     .sort((a, b) => swing(b) - swing(a))
     .slice(0, 8)
     .sort((a, b) => a.ply - b.ply);

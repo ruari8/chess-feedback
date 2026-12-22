@@ -108,7 +108,7 @@ const GameRow = memo(function GameRow({ game, digest }: { game: Game; digest?: D
   const outcome = outcomeOf(game);
   const elo = ratingOf(game, 'opponent');
   const accuracy = digest?.you ? digest.accuracy[digest.you] : null;
-  const errors = (['blunder', 'mistake', 'miss'] as const).filter((name) => digest?.counts[name]);
+  const marks = (['brilliant', 'blunder', 'mistake', 'miss'] as const).filter((name) => digest?.counts[name]);
 
   return (
     <li>
@@ -125,7 +125,7 @@ const GameRow = memo(function GameRow({ game, digest }: { game: Game; digest?: D
           {game.timeClass ? game.timeClass[0].toUpperCase() + game.timeClass.slice(1) : ''} {endingText(game)}
         </span>
         <span className="game-marks numeric">
-          {errors.map((name) => (
+          {marks.map((name) => (
             <span key={name} aria-label={`${digest!.counts[name]} ${name}`}>
               <Glyph classification={name} />
               {digest!.counts[name]}

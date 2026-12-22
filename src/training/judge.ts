@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
-import { explainMove, mateReply } from '../chess/coach';
-import { evaluatePosition, mateIn, moveToUci, reviewMove, uciToSan, winChanceFor, type ReviewMove } from '../chess/review';
+import { explainMove, explainSacrifice, mateReply } from '../chess/coach';
+import { evaluatePosition, isError, mateIn, moveToUci, reviewMove, uciToSan, winChanceFor, type Chance, type ReviewMove } from '../chess/review';
 import { opposite } from '../chess/board';
 import type { EngineAnalysis } from '../chess/engine';
 import { liveEngine } from '../data/reviewer';
@@ -39,6 +39,20 @@ export async function judgeRetry(original: ReviewMove, uci: string, signal: Abor
   }
   return { result: 'wrong', headline: 'Not this one', text: explained, replyUci: after.lines[0]?.pv[0] };
 }
+
+/** Judges a try at finding the sacrifice that was there. Other good moves get credit, but the search goes on. */
+export async function judgeHunt(original: ReviewMove, chance: Chance, uci: string, signal: AbortSignal): Promise<Verdict> {
+  const move = playUci(original.before, uci);
+  if (uci === chance.uci) {
+    return { result: 'best', headline: 'Brilliant!', text: sacrificeText(original, chance) };
+  }
+  const strong: Verdict = { result: 'better', headline: 'Strong, but not the brilliant one', text: `${move.san} is a good move. The one you're after gives something up.` };
+  if (uci === original.bestUci || (uci === original.uci && !isError(original) && original.classification !== 'inaccuracy')) return strong;
+  const verdict = await judgeRetry(original, uci, signal);
+  return verdict.result === 'good' ? strong : verdict;
+}
+
+export const sacrificeText = (move: ReviewMove, chance: Chance) => explainSacrifice(move.before, chance.pv, { you: move.color }).join(' ');
 
 /** Explains why a move fails in a puzzle, where only the solution line is known. */
 export async function explainPuzzleMiss(fen: string, uci: string, signal: AbortSignal): Promise<{ text: string; replyUci?: string }> {

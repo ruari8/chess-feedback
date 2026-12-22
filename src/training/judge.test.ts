@@ -6,7 +6,7 @@ import type { EngineScore } from '../chess/engine';
 const analyze = vi.fn();
 vi.mock('../data/reviewer', () => ({ liveEngine: () => ({ analyze }) }));
 
-import { explainPuzzleMiss, judgeRetry } from './judge';
+import { explainPuzzleMiss, judgeHunt, judgeRetry } from './judge';
 
 const fen = '6k1/5ppp/8/8/4R3/8/r4PPP/6K1 w - - 0 1';
 const { signal } = new AbortController();
@@ -27,5 +27,26 @@ describe('judging a move', () => {
     const verdict = await judgeRetry(reviewMove({ ply: 1, move, before, after }), 'e4g4', signal);
     expect(verdict).toMatchObject({ result: 'wrong', headline: "That's what you played", text: 'After Rg4, Ra1# is checkmate.' });
     expect(analyze).not.toHaveBeenCalled();
+  });
+});
+
+describe('hunting for a sacrifice', () => {
+  const legal = 'rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5';
+  const chance = { uci: 'f3e5', san: 'Nxe5', pv: ['f3e5', 'g4d1', 'c4f7', 'e8e7', 'c3d5'], win: 62 };
+  const quiet = new Chess(legal).move('h3');
+  const before = result(legal, { type: 'cp', value: 120 }, ['h2h3']);
+  const played = reviewMove({ ply: 9, move: quiet, before, after: result(quiet.after, { type: 'cp', value: -120 }, ['g4f3']), chance });
+
+  it('celebrates the sacrifice and explains it', async () => {
+    const verdict = await judgeHunt(played, chance, 'f3e5', signal);
+    expect(verdict).toMatchObject({ result: 'best', headline: 'Brilliant!' });
+    expect(verdict.text).toBe("Nxe5 leaves your queen on d1 to be taken, on purpose. Take it, and it's mate: Bxd1 Bxf7+ Ke7 Nd5#.");
+  });
+
+  it('gives other good moves credit and keeps looking', async () => {
+    expect(await judgeHunt(played, chance, 'h2h3', signal)).toMatchObject({ result: 'better', headline: 'Strong, but not the brilliant one' });
+    const other = new Chess(legal).move('d3');
+    analyze.mockResolvedValueOnce(result(other.after, { type: 'cp', value: -115 }, ['g8f6']));
+    expect(await judgeHunt(played, chance, 'd2d3', signal)).toMatchObject({ result: 'better' });
   });
 });

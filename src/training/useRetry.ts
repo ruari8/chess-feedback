@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BoardArrow } from '../components/Board';
-import type { ReviewMove } from '../chess/review';
+import type { Chance, ReviewMove } from '../chess/review';
 import { isAbortError } from '../chess/engine';
 import { explainMove } from '../chess/coach';
-import { fenAfter, judgeRetry, type Verdict } from './judge';
+import { sacrificeOf } from '../chess/sacrifice';
+import { fenAfter, judgeHunt, judgeRetry, sacrificeText, type Verdict } from './judge';
 
 export type RetryStatus = 'solving' | 'checking' | 'wrong' | 'solved' | 'shown';
 
@@ -19,9 +20,12 @@ type State = {
 
 const fresh = (key: string): State => ({ key, status: 'solving', tried: null, verdict: null, hints: 0, struggled: false });
 
-/** Replays one bad move from a game: find something better, with the engine as judge. */
-export function useRetry(move: ReviewMove | null) {
-  const key = move ? `${move.before}|${move.uci}` : '';
+/**
+ * Replays one bad move from a game: find something better, with the engine as judge.
+ * With a `chance`, only that sacrifice will do.
+ */
+export function useRetry(move: ReviewMove | null, chance: Chance | null = null) {
+  const key = move ? `${move.before}|${move.uci}|${chance?.uci ?? ''}` : '';
   const [stored, setState] = useState<State>(() => fresh(key));
   // Leaving a retry clears it, so coming back starts over.
   if (stored.key !== key) setState(fresh(key));
@@ -36,7 +40,8 @@ export function useRetry(move: ReviewMove | null) {
     setState(checking);
     controller.current?.abort();
     controller.current = new AbortController();
-    judgeRetry(move, uci, controller.current.signal)
+    const { signal } = controller.current;
+    (chance ? judgeHunt(move, chance, uci, signal) : judgeRetry(move, uci, signal))
       .then((verdict) => {
         const solved = verdict.result === 'best' || verdict.result === 'good';
         setState({ ...checking, verdict, status: solved ? 'solved' : 'wrong', struggled: checking.struggled || !solved });
@@ -47,19 +52,26 @@ export function useRetry(move: ReviewMove | null) {
       });
   }
 
+  const answer = chance?.uci ?? move?.bestUci ?? '';
   const arrows: BoardArrow[] = [];
-  if (move && state.status === 'shown') arrows.push({ uci: move.bestUci, tone: 'best' });
+  if (move && state.status === 'shown') arrows.push({ uci: answer, tone: 'best' });
   if (state.status === 'wrong' && state.verdict?.replyUci) arrows.push({ uci: state.verdict.replyUci, tone: 'threat' });
 
-  const idea = move ? explainMove({ ...move, uci: move.bestUci, san: move.bestSan, classification: 'best' }, move.color) : null;
+  const idea = move && !chance ? explainMove({ ...move, uci: move.bestUci, san: move.bestSan, classification: 'best' }, move.color) : null;
+  const offered = move && chance ? sacrificeOf(move.before, chance.uci, chance.pv.slice(1)) : null;
 
   return {
     ...state,
-    idea,
+    chance,
+    /** What the first hint says, before the second points at the piece. */
+    hintHeadline: idea?.headline ?? '',
+    offered: offered?.piece ?? null,
+    /** Why the answer works. */
+    reason: move && chance ? sacrificeText(move, chance) : (idea?.body[0] ?? ''),
     fen: move ? (state.tried ? fenAfter(move.before, state.tried) : move.before) : null,
     arrows,
     /** First hint describes the idea, the second shows the piece. */
-    hintSquare: move && state.hints >= 2 && state.status === 'solving' ? move.bestUci.slice(0, 2) : null,
+    hintSquare: move && state.hints >= 2 && state.status === 'solving' ? answer.slice(0, 2) : null,
     play,
     hint: () => setState({ ...state, hints: state.hints + 1, struggled: true }),
     again: () => setState({ ...state, status: 'solving', tried: null, verdict: null }),

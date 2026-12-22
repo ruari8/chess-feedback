@@ -93,6 +93,19 @@
 .coach h2 { font-size: 1.55rem; }
 .coach h2.gold { color: var(--accent); }
 .coach h2.hot { color: var(--warn); }
+.coach h2.brilliant { color: var(--brilliant); }
+.chance {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--brilliant);
+  border-radius: calc(8px * var(--round));
+  background: var(--raised);
+}
+.chance h3 { display: flex; align-items: center; gap: 9px; }
+.chance .button:not(.quiet) { background: var(--ground); }
+.chance .button.quiet:hover { background: var(--ground); }
 .coach p { max-width: 60ch; }
 .coach-move { display: flex; align-items: center; gap: 9px; }
 .coach-move b { font-size: 1.05rem; }
