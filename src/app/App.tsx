@@ -4,6 +4,7 @@ import { decode } from '../data/game';
 import { library } from '../data/library';
 import { reviewer, stopReviewing } from '../data/reviewer';
 import { useStore } from '../data/store';
+import { Logo } from '../components/Logo';
 import { Today } from '../pages/Today';
 import { Link } from './Link';
 import { usePath } from './router';
@@ -46,7 +47,7 @@ export function App() {
     <div className="shell">
       <nav className="rail" aria-label="Main">
         <Link to="/" className="brand" aria-label="Chess Feedback, today">
-          <img src="/logo.svg" alt="" />
+          <Logo />
         </Link>
         {links.map(({ to, label, icon: Icon, match }) => (
           <Link key={to} to={to} className="rail-link" aria-current={match.test(path) ? 'page' : undefined}>

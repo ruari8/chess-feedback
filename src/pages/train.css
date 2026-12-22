@@ -10,16 +10,16 @@
   height: 100%;
   min-height: 190px;
   padding: 22px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   background: var(--floor);
   text-decoration: none;
 }
 .modes a:hover { background: var(--raised); }
-.modes p { color: var(--lilac); line-height: 1.4; }
+.modes p { color: var(--soft); line-height: 1.4; }
 .modes strong { margin-top: auto; font-weight: 700; }
-.modes .lead a { background: var(--gold); color: var(--ground); }
-.modes .lead a:hover { background: var(--gold-press); }
-.modes .lead p { color: #4a2f0a; }
+.modes .lead a { background: var(--accent); color: var(--on-accent); }
+.modes .lead a:hover { background: var(--accent-press); }
+.modes .lead p { color: var(--on-accent); }
 .modes .lead h2 { font-size: 1.7rem; }
 
 .themes-title { margin: 48px 0 14px; }
@@ -34,31 +34,31 @@
   height: 100%;
   margin: 0 -14px;
   padding: 16px 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   text-decoration: none;
   align-content: start;
 }
 .themes a:hover { background: var(--floor); }
 .themes h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.themes em { padding: 1px 8px; border-radius: 5px; background: var(--gold); color: var(--ground); font-size: 0.78rem; font-stretch: 100%; font-style: normal; font-weight: 700; line-height: 1.5; }
+.themes em { padding: 1px 8px; border-radius: calc(5px * var(--round)); background: var(--accent); color: var(--on-accent); font-size: 0.78rem; font-stretch: 100%; font-style: normal; font-weight: 700; line-height: 1.5; }
 .themes p { font-size: 0.93rem; line-height: 1.4; }
 .theme-stat { margin-top: 4px; font-weight: 600; }
 
 .train-head { display: grid; gap: 10px; }
-.train-rating { display: flex; align-items: baseline; gap: 12px; font-size: 2.6rem; font-weight: 850; font-stretch: 122%; line-height: 1; }
+.train-rating { display: flex; align-items: baseline; gap: 12px; font-size: 2.6rem; font-weight: 850; font-stretch: var(--display-width); line-height: 1; }
 .train-rating span { font-size: 1.1rem; }
-.train-rating .up { color: var(--gold); }
-.train-rating .down { color: var(--peach); }
+.train-rating .up { color: var(--accent); }
+.train-rating .down { color: var(--warn); }
 .results { display: flex; flex-wrap: wrap; gap: 4px; }
-.results span { width: 14px; height: 14px; border-radius: 3px; background: var(--gold); }
-.results .wrong { background: none; box-shadow: inset 0 0 0 2px var(--coral); }
+.results span { width: 14px; height: 14px; border-radius: calc(3px * var(--round)); background: var(--accent); }
+.results .wrong { background: none; box-shadow: inset 0 0 0 2px var(--mistake); }
 .misses { display: flex; gap: 6px; }
-.misses span { width: 26px; height: 8px; border-radius: 4px; background: var(--raised); }
-.misses .used { background: var(--red); }
+.misses span { width: 26px; height: 8px; border-radius: calc(4px * var(--round)); background: var(--raised); }
+.misses .used { background: var(--blunder); }
 
 .spot { padding-top: 6px; }
-.spot ul { display: grid; gap: 8px; margin-top: 8px; padding-left: 18px; list-style: disc; color: var(--lilac); }
-.spot li::marker { color: var(--gold); }
+.spot ul { display: grid; gap: 8px; margin-top: 8px; padding-left: 18px; list-style: disc; color: var(--soft); }
+.spot li::marker { color: var(--accent); }
 
 .shot-clock {
   font-size: clamp(5rem, 9vw, 8.5rem);
@@ -66,15 +66,15 @@
   font-stretch: 100%;
   line-height: 0.86;
   letter-spacing: -0.04em;
-  color: var(--chalk);
+  color: var(--ink);
 }
-.shot-clock.low { color: var(--red); }
+.shot-clock.low { color: var(--blunder); }
 .clock-page { display: grid; align-content: center; gap: 14px; min-height: 90svh; width: min(620px, 100%); }
-.clock-page .shot-clock { font-size: clamp(8rem, 22vw, 15rem); color: var(--gold); margin-left: -0.05em; }
+.clock-page .shot-clock { font-size: clamp(8rem, 22vw, 15rem); color: var(--accent); margin-left: -0.05em; }
 .set-page { display: grid; align-content: center; gap: 18px; min-height: 80svh; width: min(620px, 100%); }
 .passes { border-collapse: collapse; }
 .passes th, .passes td { padding: 8px 0; text-align: left; border-bottom: 1px solid var(--raised); }
-.passes th { color: var(--lilac); font-size: 0.875rem; font-weight: 600; }
+.passes th { color: var(--soft); font-size: 0.875rem; font-weight: 600; }
 .passes td { font-weight: 650; }
 
 @media (max-width: 1000px) { .modes { grid-template-columns: 1fr 1fr; } }

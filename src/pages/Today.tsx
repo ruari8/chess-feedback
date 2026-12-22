@@ -134,7 +134,7 @@ function Dashboard() {
             {left === 0
               ? 'Extra reps are still open. Otherwise go and play, and use it.'
               : mistakesGoal > 0
-                ? 'A game, your own mistakes, and tactics. Do all three and the square turns gold.'
+                ? "A game, your own mistakes, and tactics. Do all three and today's square lights up in full."
                 : 'A game and some tactics. Your own mistakes join in when there are some due.'}
           </p>
         </div>
@@ -270,7 +270,7 @@ function TrainingBoard({ now, run }: { now: number; run: number }) {
         </p>
         <p className="muted small">
           {number > 1 ? `Board ${number}. ` : ''}
-          One square a day, 64 to fill. {filled > 0 ? `${filled} gold so far.` : 'Gold means all three done.'}
+          One square a day, 64 to fill. {filled > 0 ? `${filled} full so far.` : 'Full colour means all three done.'}
         </p>
       </div>
     </section>

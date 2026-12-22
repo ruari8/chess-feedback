@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { loadPieces, look, pieceSets, piecesOf, setLook, themeOf, themes } from '../app/look';
 import { createBackup, restoreBackup } from '../data/backup';
 import { library, setUsername, syncGames } from '../data/library';
 import { useStore } from '../data/store';
 import { planStore, setWorkload, workloads, type Workload } from '../training/plan';
+import '../components/board.css';
 import './settings.css';
 
 export default function SettingsPage() {
@@ -55,6 +57,8 @@ export default function SettingsPage() {
         {syncError ? <p className="error" role="alert">{syncError}</p> : <p className="muted small">{count} games on this device.</p>}
       </section>
 
+      <Looks />
+
       <section>
         <h2>Daily work</h2>
         <div className="workloads" role="radiogroup" aria-label="Daily work">
@@ -100,5 +104,48 @@ export default function SettingsPage() {
         </dl>
       </section>
     </div>
+  );
+}
+
+const previewRows = [['bR', 'bN', 'bQ', 'bK'], ['wP', 'wB', 'wQ', 'wK']];
+
+function Looks() {
+  const { theme, pieces } = useStore(look, (state) => state);
+  // Only the set in use is loaded until now.
+  useEffect(() => {
+    pieceSets.forEach(({ id }) => void loadPieces(id).catch(() => undefined));
+  }, []);
+
+  return (
+    <section>
+      <h2>Look</h2>
+      <div className="looks" role="radiogroup" aria-label="Theme">
+        {themes.map(({ id, name }) => (
+          <label key={id} className="look" data-theme={id} data-pieces={piecesOf({ theme: id, pieces })}>
+            <input type="radio" name="theme" checked={theme === id} onChange={() => setLook({ theme: id })} />
+            <PreviewBoard rows={previewRows} />
+            <strong>{name}</strong>
+          </label>
+        ))}
+      </div>
+      <h3>Pieces</h3>
+      <div className="looks sets" role="radiogroup" aria-label="Pieces">
+        {[{ id: null, name: 'Same as the theme' }, ...pieceSets].map(({ id, name }) => (
+          <label key={id} className="look" data-pieces={id ?? themeOf(theme).pieces}>
+            <input type="radio" name="pieces" checked={pieces === id} onChange={() => setLook({ pieces: id })} />
+            <PreviewBoard rows={[['wK', 'bQ', 'wN', 'bP']]} />
+            <strong>{name}</strong>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PreviewBoard({ rows }: { rows: string[][] }) {
+  return (
+    <span className="look-board" aria-hidden="true">
+      {rows.map((row, y) => row.map((piece, x) => <span key={piece} className={(x + y) % 2 ? 'dark' : ''}><span className={`piece-image ${piece}`} /></span>))}
+    </span>
   );
 }

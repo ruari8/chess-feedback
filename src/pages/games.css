@@ -22,16 +22,16 @@
   gap: 16px;
   min-height: 66px;
   padding: 8px 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   text-decoration: none;
 }
 .game-row:hover { background: var(--floor); }
-.game-result { font-weight: 750; font-stretch: 112%; color: var(--lilac); }
-.game-result.win { color: var(--gold); }
-.game-result.loss { color: var(--peach); }
+.game-result { font-weight: 750; font-stretch: 112%; color: var(--soft); }
+.game-result.win { color: var(--accent); }
+.game-result.loss { color: var(--warn); }
 .game-who { display: grid; }
 .game-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.game-who strong span { color: var(--lilac); font-weight: 500; }
+.game-who strong span { color: var(--soft); font-weight: 500; }
 .game-marks { display: flex; gap: 12px; font-weight: 650; }
 .game-marks > span { display: inline-flex; align-items: center; gap: 5px; }
 .game-accuracy { font-weight: 750; font-size: 1.1rem; text-align: right; }

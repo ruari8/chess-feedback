@@ -14,7 +14,7 @@
 .board-squares {
   position: absolute;
   inset: 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: conic-gradient(var(--square-dark) 25%, var(--square-light) 0 50%, var(--square-dark) 0 75%, var(--square-light) 0) 0 0 / 25% 25%;
 }
 /* The gradient starts dark in the top right of each 2x2 tile, so a8 is light. */
@@ -59,23 +59,23 @@
 .board.movable { cursor: grab; }
 .board.movable:active { cursor: grabbing; }
 
-.mark.last { background: rgb(253 185 39 / 0.52); }
-.mark.selected { background: rgb(253 185 39 / 0.8); }
+.mark.last { background: color-mix(in srgb, var(--mark) 52%, transparent); }
+.mark.selected { background: color-mix(in srgb, var(--mark) 80%, transparent); }
 .mark.hint {
-  background: rgb(253 185 39 / 0.75);
+  background: color-mix(in srgb, var(--mark) 75%, transparent);
   animation: hint 900ms ease-in-out 2;
 }
 @keyframes hint { 50% { opacity: 0.35; } }
 .mark.focus {
   z-index: 3;
-  border: 3px solid var(--red);
+  border: 3px solid var(--blunder);
   border-radius: 50%;
 }
-.mark.cursor { z-index: 3; box-shadow: inset 0 0 0 4px var(--gold), inset 0 0 0 6px var(--ground); }
+.mark.cursor { z-index: 3; box-shadow: inset 0 0 0 4px var(--accent), inset 0 0 0 6px var(--ground); }
 .mark.target,
 .mark.capture { z-index: 3; }
-.mark.target { background: radial-gradient(circle, rgb(28 14 56 / 0.5) 0 17%, transparent 19%); }
-.mark.capture { background: radial-gradient(circle, transparent 0 60%, rgb(28 14 56 / 0.5) 62%); }
+.mark.target { background: radial-gradient(circle, color-mix(in srgb, var(--shade) 50%, transparent) 0 17%, transparent 19%); }
+.mark.capture { background: radial-gradient(circle, transparent 0 60%, color-mix(in srgb, var(--shade) 50%, transparent) 62%); }
 
 .board-arrows {
   position: absolute;
@@ -84,9 +84,9 @@
   pointer-events: none;
 }
 .arrow { opacity: 0.9; stroke: var(--ground); stroke-width: 0.03; }
-.arrow.best { fill: var(--gold); }
-.arrow.played { fill: var(--coral); }
-.arrow.threat { fill: var(--red); }
+.arrow.best { fill: var(--accent); }
+.arrow.played { fill: var(--mistake); }
+.arrow.threat { fill: var(--blunder); }
 
 .board-badge { z-index: 5; }
 .board-badge .glyph {
@@ -106,19 +106,19 @@
   align-items: center;
   justify-content: center;
   gap: 1.5%;
-  border-radius: 4px;
-  background: rgb(28 14 56 / 0.72);
+  border-radius: calc(4px * var(--round));
+  background: color-mix(in srgb, var(--shade) 72%, transparent);
 }
 .promotion button {
   width: 17%;
   aspect-ratio: 1;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--square-light);
   cursor: pointer;
 }
-.promotion button:hover { background: var(--gold); }
+.promotion button:hover { background: var(--accent); }
 .piece-image {
   display: block;
   width: 100%;
@@ -126,15 +126,15 @@
   background: center / 88% no-repeat;
 }
 
-.piece.wK, .piece-image.wK { background-image: url('../assets/pieces/wK.svg'); }
-.piece.wQ, .piece-image.wQ { background-image: url('../assets/pieces/wQ.svg'); }
-.piece.wR, .piece-image.wR { background-image: url('../assets/pieces/wR.svg'); }
-.piece.wB, .piece-image.wB { background-image: url('../assets/pieces/wB.svg'); }
-.piece.wN, .piece-image.wN { background-image: url('../assets/pieces/wN.svg'); }
-.piece.wP, .piece-image.wP { background-image: url('../assets/pieces/wP.svg'); }
-.piece.bK, .piece-image.bK { background-image: url('../assets/pieces/bK.svg'); }
-.piece.bQ, .piece-image.bQ { background-image: url('../assets/pieces/bQ.svg'); }
-.piece.bR, .piece-image.bR { background-image: url('../assets/pieces/bR.svg'); }
-.piece.bB, .piece-image.bB { background-image: url('../assets/pieces/bB.svg'); }
-.piece.bN, .piece-image.bN { background-image: url('../assets/pieces/bN.svg'); }
-.piece.bP, .piece-image.bP { background-image: url('../assets/pieces/bP.svg'); }
+.wK { background-image: var(--wK); }
+.wQ { background-image: var(--wQ); }
+.wR { background-image: var(--wR); }
+.wB { background-image: var(--wB); }
+.wN { background-image: var(--wN); }
+.wP { background-image: var(--wP); }
+.bK { background-image: var(--bK); }
+.bQ { background-image: var(--bQ); }
+.bR { background-image: var(--bR); }
+.bB { background-image: var(--bB); }
+.bN { background-image: var(--bN); }
+.bP { background-image: var(--bP); }

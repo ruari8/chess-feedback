@@ -18,7 +18,7 @@ const shapes: Partial<Record<MoveClassification, string>> = {
   miss: 'M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6',
 };
 
-/** Gold is a right move, a hollow gold ring is gold left behind, and hot colours are damage. */
+/** The accent is a right move, a hollow ring is one left behind, and hot colours are damage. */
 export function Glyph({ classification }: { classification: MoveClassification }) {
   const text = marks[classification];
   const shape = shapes[classification];

@@ -1,0 +1,40 @@
+/*
+ * A theme is a full set of these. It also works on part of a page, which is how Settings shows previews.
+ *
+ * ground, floor, raised, line   backgrounds, from the page up to borders
+ * ink, soft, dim                text, from strongest to faintest
+ * accent                        main buttons, links and good news, with on-accent for text on top of it
+ * warn, mistake, blunder        errors, in rising order. warn is also used for text
+ * brilliant, great              their marks in a review
+ * square-*, mark, shade         the board, the squares of the last move, and the dots for where a piece can go
+ * eval-*                        the two sides of the evaluation bar and graph
+ * display-*, round              width and weight of headings, and how round corners are (0 is square)
+ */
+:root,
+[data-theme='mamba'] {
+  color-scheme: dark;
+  --ground: #1c0e38;
+  --floor: #281650;
+  --raised: #372067;
+  --line: #4b3385;
+  --ink: #f6f2ff;
+  --soft: #bcabe4;
+  --dim: #9280c0;
+  --accent: #fdb927;
+  --accent-press: #ffcb57;
+  --on-accent: #1c0e38;
+  --warn: #ffb59e;
+  --mistake: #ff7f52;
+  --blunder: #ff4d6d;
+  --brilliant: #3fe0d0;
+  --great: #7fb2ff;
+  --square-light: #e6ddf8;
+  --square-dark: #8463c0;
+  --mark: #fdb927;
+  --shade: #1c0e38;
+  --eval-white: #f6f2ff;
+  --eval-black: #0f0620;
+  --display-width: 122%;
+  --display-weight: 800;
+  --round: 1;
+}
