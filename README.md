@@ -124,7 +124,9 @@ Because the PGN is in the hash fragment, it is available to the browser app with
 
 ## Deployment
 
-Build the app and serve the `dist/` directory:
+[chess.ruari.dev](https://chess.ruari.dev) deploys itself from `main`; see [`deploy/README.md`](./deploy/README.md).
+
+To host your own copy, build the app and serve the `dist/` directory:
 
 ```bash
 npm run build
