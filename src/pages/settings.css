@@ -1,4 +1,5 @@
-.settings { display: grid; gap: 44px; width: min(720px, 100%); }
+.settings { display: grid; gap: 44px; width: min(1080px, 100%); }
+.settings > :not(:has(.look-picker)) { width: min(720px, 100%); }
 .settings section { display: grid; gap: 12px; }
 .settings form { display: grid; grid-template-columns: minmax(0, 300px) auto; align-items: end; justify-content: start; gap: 10px; }
 .settings form .button { min-height: 46px; }
@@ -16,7 +17,18 @@ label.button:has(:focus-visible) { outline: 3px solid var(--accent); outline-off
 .keys div { display: grid; grid-template-columns: 90px 1fr; align-items: center; }
 .keys kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: calc(5px * var(--round)); background: var(--raised); font: inherit; font-size: 0.875rem; font-weight: 650; text-align: center; }
 
-.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.look-picker { display: grid; gap: 20px; }
+.look-choices { display: grid; align-content: start; gap: 12px; }
+.look-choices h3:not(:first-child) { margin-top: 10px; }
+/* Stays in view while you go through the choices. */
+.look-sample { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: 10px 0; background: var(--ground); }
+.look-sample .board { width: min(62vw, 34svh); margin: 0 auto; }
+@media (min-width: 900px) {
+  .look-picker { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); align-items: start; gap: 32px; }
+  .look-sample { top: 24px; order: 1; margin: 0; padding: 0; }
+  .look-sample .board { width: 100%; }
+}
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .look {
   position: relative;
   display: grid;
