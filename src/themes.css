@@ -1,0 +1,152 @@
+/*
+ * A theme is a full set of these. It also works on part of a page, which is how Settings shows previews.
+ *
+ * ground, floor, raised, line   backgrounds, from the page up to borders
+ * ink, soft, dim                text, from strongest to faintest
+ * accent                        main buttons, links and good news, with on-accent for text on top of it
+ * warn, mistake, blunder        errors, in rising order. warn is also used for text
+ * brilliant, great              their marks in a review
+ * square-*, mark, shade         the board, the squares of the last move, and the dots for where a piece can go
+ * eval-*                        the two sides of the evaluation bar and graph
+ * display-*, round              width and weight of headings, and how round corners are (0 is square)
+ */
+:root,
+[data-theme='mamba'] {
+  color-scheme: dark;
+  --ground: #1c0e38;
+  --floor: #281650;
+  --raised: #372067;
+  --line: #4b3385;
+  --ink: #f6f2ff;
+  --soft: #bcabe4;
+  --dim: #9280c0;
+  --accent: #fdb927;
+  --accent-press: #ffcb57;
+  --on-accent: #1c0e38;
+  --warn: #ffb59e;
+  --mistake: #ff7f52;
+  --blunder: #ff4d6d;
+  --brilliant: #3fe0d0;
+  --great: #7fb2ff;
+  --square-light: #e6ddf8;
+  --square-dark: #8463c0;
+  --mark: #fdb927;
+  --shade: #1c0e38;
+  --eval-white: #f6f2ff;
+  --eval-black: #0f0620;
+  --display-width: 122%;
+  --display-weight: 800;
+  --round: 1;
+}
+
+[data-theme='arcade'] {
+  color-scheme: dark;
+  --ground: #101437;
+  --floor: #1a2052;
+  --raised: #28307a;
+  --line: #3d479c;
+  --ink: #f3f5ff;
+  --soft: #b1baf0;
+  --dim: #7c87cf;
+  --accent: #ff6bb0;
+  --accent-press: #ff92c6;
+  --on-accent: #24051a;
+  --warn: #ffbd8a;
+  --mistake: #ff8a3d;
+  --blunder: #ff4545;
+  --brilliant: #5df2ff;
+  --great: #ffe14d;
+  --square-light: #c8f3e8;
+  --square-dark: #2f9f98;
+  --mark: #ffd93d;
+  --shade: #0b0f2b;
+  --eval-white: #f3f5ff;
+  --eval-black: #070a1f;
+  --display-width: 100%;
+  --display-weight: 900;
+  --round: 0;
+}
+
+[data-theme='print'] {
+  color-scheme: light;
+  --ground: #fdeff3;
+  --floor: #ffffff;
+  --raised: #f8dde6;
+  --line: #e2b4c4;
+  --ink: #1b2350;
+  --soft: #4f5788;
+  --dim: #7d83ab;
+  --accent: #2b43d6;
+  --accent-press: #1f33b0;
+  --on-accent: #ffffff;
+  --warn: #a34b00;
+  --mistake: #d9480f;
+  --blunder: #c4003a;
+  --brilliant: #0a8488;
+  --great: #7a3fe0;
+  --square-light: #f1f3ff;
+  --square-dark: #8f9fec;
+  --mark: #ff6f9c;
+  --shade: #1b2350;
+  --eval-white: #d3daff;
+  --eval-black: #1b2350;
+  --display-width: 118%;
+  --display-weight: 900;
+  --round: 0.25;
+}
+
+[data-theme='grand-prix'] {
+  color-scheme: dark;
+  --ground: #062e28;
+  --floor: #0b3c33;
+  --raised: #164e43;
+  --line: #366b59;
+  --ink: #f4f6dd;
+  --soft: #b6d8c7;
+  --dim: #83b19e;
+  --accent: #ffe14d;
+  --accent-press: #fff091;
+  --on-accent: #07291f;
+  --warn: #ffcb91;
+  --mistake: #ff8950;
+  --blunder: #ff5764;
+  --brilliant: #42ffdb;
+  --great: #8ac6ff;
+  --square-light: #eaf0d4;
+  --square-dark: #699582;
+  --mark: #ffd93a;
+  --shade: #012c25;
+  --eval-white: #f7fae9;
+  --eval-black: #041c1a;
+  --display-width: 72%;
+  --display-weight: 870;
+  --round: 0.36;
+}
+
+[data-theme='blossom'] {
+  color-scheme: light;
+  --ground: #fff6f8;
+  --floor: #fbe6ee;
+  --raised: #f4d4e2;
+  --line: #e6b7cc;
+  --ink: #381428;
+  --soft: #784361;
+  --dim: #95607a;
+  --accent: #7a2a8f;
+  --accent-press: #5f1c72;
+  --on-accent: #fff8fb;
+  --warn: #8f5905;
+  --mistake: #c45215;
+  --blunder: #cd143f;
+  --brilliant: #00746e;
+  --great: #4c50cb;
+  --square-light: #fce6e9;
+  --square-dark: #c08699;
+  --mark: #ffd047;
+  --shade: #48142f;
+  --eval-white: #efc6d4;
+  --eval-black: #321529;
+  --display-width: 99%;
+  --display-weight: 570;
+  --round: 1.55;
+}

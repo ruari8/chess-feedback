@@ -348,10 +348,10 @@
       'padding:0 15px',
       'border:0',
       'border-radius:8px',
-      'color:#fffdf5',
-      'background:#17221d',
-      'box-shadow:0 12px 30px rgba(0,0,0,.28)',
-      'font:800 14px Avenir Next,system-ui,sans-serif',
+      'color:#1c0e38',
+      'background:#fdb927',
+      'box-shadow:0 8px 24px rgba(0,0,0,.35)',
+      'font:700 15px Archivo,system-ui,sans-serif',
       'cursor:pointer',
     ].join(';');
 

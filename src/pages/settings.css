@@ -1,0 +1,40 @@
+.settings { display: grid; gap: 44px; width: min(720px, 100%); }
+.settings section { display: grid; gap: 12px; }
+.settings form { display: grid; grid-template-columns: minmax(0, 300px) auto; align-items: end; justify-content: start; gap: 10px; }
+.settings form .button { min-height: 46px; }
+.settings .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.workloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.workloads label { display: grid; gap: 2px; padding: 16px; border-radius: calc(10px * var(--round)); background: var(--floor); cursor: pointer; }
+.workloads label:hover { background: var(--raised); }
+.workloads label:has(:checked) { background: var(--accent); color: var(--on-accent); }
+.workloads label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.workloads input { position: absolute; opacity: 0; }
+.workloads strong { font-size: 1.1rem; font-stretch: 118%; }
+.workloads span { font-size: 0.9rem; }
+label.button:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.keys { display: grid; gap: 8px; }
+.keys div { display: grid; grid-template-columns: 90px 1fr; align-items: center; }
+.keys kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: calc(5px * var(--round)); background: var(--raised); font: inherit; font-size: 0.875rem; font-weight: 650; text-align: center; }
+
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.look {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: calc(12px * var(--round));
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+.look:hover { background: var(--floor); }
+.look:has(:checked) { box-shadow: inset 0 0 0 3px var(--accent); }
+.look:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
+.look input { position: absolute; opacity: 0; }
+.look strong { font-stretch: var(--display-width); font-weight: var(--display-weight); line-height: 1.2; }
+.sets .look strong { font-stretch: 100%; font-weight: 650; }
+.look-board { display: grid; grid-template-columns: repeat(4, 1fr); overflow: hidden; border-radius: calc(4px * var(--round)); }
+.look-board > span { aspect-ratio: 1; background: var(--square-light); }
+.look-board > .dark { background: var(--square-dark); }

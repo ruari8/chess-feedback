@@ -2,38 +2,51 @@
 
 [![CI](https://github.com/ruari8/chess-feedback/actions/workflows/ci.yml/badge.svg)](https://github.com/ruari8/chess-feedback/actions/workflows/ci.yml)
 
-A local post-game review app for Chess.com games. It runs Stockfish in the browser, classifies moves, shows the engine line, and lets me step through what went wrong without paying for a Chess.com review subscription.
+Game review and training for Chess.com players, free and entirely in the browser. It reviews your games with Stockfish, explains each mistake in plain words, and turns those mistakes into puzzles that keep coming back until you stop making them.
 
-I built this for myself because I play too much chess and wanted the habit to at least produce some learning. It is small, but it is used regularly: finish a game, click the extension button, review the mistakes, try the better line, repeat.
+I built this for myself because I was stuck around 1100, playing plenty and not improving, and didn't want to pay for a subscription to find out why.
 
 Live app: [chess.ruari.dev](https://chess.ruari.dev)
 
 ## What It Does
 
-- Reviews a pasted PGN or a Chess.com game URL.
-- Runs Stockfish 19 (lite NNUE) in the browser, multi-threaded when the page has COOP/COEP headers and single-threaded otherwise.
-- Classifies each move (book, best, great, excellent, good, inaccuracy, mistake, blunder, missed mate) from the drop in winning chances, using Chess.com's published thresholds and Lichess' win-probability and accuracy formulas.
-- Explains bad moves: what the opponent's punishing reply is, whether it hangs material or allows mate, and what was better.
-- **Opening insight:** names the opening from the Lichess openings database, shows where theory ended and who left it, and for each of your opening moves lists the main theory alternatives with engine evals from your side. Click one to play it out.
-- **Practice mode:** replays the positions where you went wrong and asks you to find a better move, with hints, engine checks of your attempts, and a first-try score.
-- **Explore mode:** drag or click pieces from any position to try your own line. Live analysis shows the top three engine lines, an eval bar, and how your move compares with the one played in the game.
-- Keyboard: ← → step, Home/End, F flips, Esc returns to the game.
-- Saves finished reviews in the browser so reopening a game is instant.
-- Ships with an unpacked Chrome extension that can pull the current Chess.com game into the review app.
+**Today** is a short daily plan: go through a game, fix some of your own mistakes, solve some puzzles. Each day is a square on a chessboard, and it turns gold when all three are done. Below it, the app says what is costing you the most games.
+
+**Game review**
+
+- Pulls in your Chess.com games by username, or takes a PGN, a game link or the extension.
+- Runs a pool of Stockfish 19 (lite NNUE) workers, so a game takes a few seconds on a fast laptop.
+- Classifies every move from the drop in winning chances, using Chess.com's published thresholds and Lichess' win-probability and accuracy formulas.
+- Explains moves in words: what was hanging, which fork or pin was missed, what the reply is and why the better move works. This comes from a rule-based tactics reader over the engine's lines ([`src/chess/coach.ts`](./src/chess/coach.ts)), not a language model.
+- Marks sacrifices that work as brilliant and only-moves as great. It also checks your own moves for sacrifices the engine's first choice hides, and lets you hunt for the ones you missed.
+- Lets you retry a mistake, play out your own line with live analysis, or show what the other side is threatening.
+- Names the opening, shows who left theory and where, and lists the alternatives.
+
+**Puzzles**
+
+- **Your mistakes:** positions from your games on a spaced schedule of 1, 3, 7, 16 and 35 days. Failed puzzles join them.
+- **Mixed:** rated, near your level, leaning on the patterns your games show you miss.
+- **Shot clock:** 24 seconds each, three misses.
+- **The set:** the same 30 puzzles, repeated until they're automatic.
+- **Patterns:** 20 themes, each with what to look for.
+
+**Progress** tracks ratings, accuracy, the causes of your mistakes, how they relate to time spent and stage of the game, and your score in each opening.
+
+**Looks:** five themes (Mamba, Arcade, Print shop, Grand prix, Cherry blossom), each with its own pieces. Mix them however you like in Settings.
+
+Everything is stored in the browser's IndexedDB. There is no account and no server. Use **Settings > Download backup** to move it to another machine.
 
 The scoring is a practical approximation, not a clone of Chess.com's private review model.
 
 ## Daily Workflow
 
-1. Keep the review app running locally, or use the deployed app.
-2. Install the Chrome extension from [`extension/`](./extension).
-3. Finish a game on Chess.com.
-4. Click the floating **Review locally** button on the game page, or open the extension popup and choose **Open review**.
-5. The review app opens with the game loaded and starts analyzing.
+1. Finish a game on Chess.com.
+2. Open the app, where new games show up on their own. Or install the extension from [`extension/`](./extension) and click **Review locally** on the game page to go straight to that game.
+3. Do the three things on the Today page.
 
 The extension tries to read PGN data from the Chess.com page first. If that is not available, it falls back to the visible move list and then Chess.com's public archive. If Chess.com changes their UI and extraction fails, open the game's Analysis page or Share > PGN panel and click the extension again.
 
-You can also paste a Chess.com game URL into the app. Enter your Chess.com username once, paste the URL, and click **Review**. The username is only used for public archive lookup.
+Your username is only used to read Chess.com's public game archive.
 
 ## Local Development
 
@@ -60,7 +73,7 @@ npm run build
 npm run preview
 ```
 
-`npm test` runs the unit tests (engine queue, move classification, opening book) and the extension behavior checks. The extension checks cover the Chess.com extraction fallbacks, public archive matching, URL payload handoff, and configured review URL fallback behavior.
+`npm test` runs the unit tests (tactics, explanations, classification, engine queue, openings, training schedule, puzzle data) and the extension behavior checks. The extension checks cover the Chess.com extraction fallbacks, public archive matching, URL payload handoff, and configured review URL fallback behavior.
 
 ## Chrome Extension
 
@@ -117,14 +130,7 @@ Build the app and serve the `dist/` directory:
 npm run build
 ```
 
-For the fastest Stockfish path, the server should send these headers:
-
-```text
-Cross-Origin-Embedder-Policy: require-corp
-Cross-Origin-Opener-Policy: same-origin
-```
-
-If those headers are missing, the app still works through the slower single-thread worker.
+The app uses real paths such as `/game/123`, so the server has to fall back to `index.html` for unknown ones. The configs in [`deploy/`](./deploy) do that. No special headers are needed.
 
 The repo includes two Docker options:
 
@@ -147,7 +153,8 @@ docker compose -f compose.caddy.yaml up -d --build
 
 ## Current Limits
 
-- Review quality depends on the configured engine depth (default 12, adjustable under **Game**).
+- Reviews search to depth 16 or 250,000 positions per move, whichever comes first. That's far beyond human play but can miss very deep ideas.
+- Explanations cover tactics, material, mate and king safety well. Slow positional mistakes get a more general comment.
 - Opening names and theory come from the Lichess openings list, so "theory" means named opening lines, not a full games database.
 - The extension depends on Chess.com's page structure, so selectors may need updating if their UI changes.
 - The extension is currently unpacked-only.
@@ -156,6 +163,8 @@ docker compose -f compose.caddy.yaml up -d --build
 
 - Stockfish.js 19 (`public/engine/`) is GPLv3; see `public/engine/COPYING.txt`.
 - Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). Rebuild `public/openings.json` from `data/openings/*.tsv` with `node scripts/build-openings.mjs`.
+- Puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). Rebuild `public/puzzle-data/` with `node scripts/build-puzzles.mjs <lichess_db_puzzle.csv>`.
+- Club is recoloured from the rhosgfx set (CC0). Pixel, Cut paper, Apex and Lacquer were drawn for this app (MIT). The typeface is Archivo (OFL).
 
 ## License
 
