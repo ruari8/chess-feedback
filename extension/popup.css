@@ -1,13 +1,14 @@
 :root {
-  --ink: #17221d;
-  --muted: #667366;
-  --line: #d8dfd0;
-  --field: #f3f6ed;
-  --green: #1e845e;
-  --red: #9f3434;
-  color: var(--ink);
-  background: #fffdf5;
-  font-family: Avenir Next, ui-sans-serif, system-ui, sans-serif;
+  --ground: #1c0e38;
+  --raised: #372067;
+  --line: #4b3385;
+  --lilac: #bcabe4;
+  --chalk: #f6f2ff;
+  --gold: #fdb927;
+  color: var(--chalk);
+  background: var(--ground);
+  font-family: Archivo, system-ui, sans-serif;
+  font-size: 15px;
 }
 
 * {
@@ -21,90 +22,85 @@ body {
 
 main {
   display: grid;
-  gap: 13px;
-  padding: 16px;
+  gap: 8px;
+  padding: 18px;
 }
 
-header {
-  display: grid;
-  gap: 3px;
-  padding-bottom: 11px;
-  border-bottom: 1px solid var(--line);
+h1 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
 }
 
-header span,
 label {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 850;
-  text-transform: uppercase;
-}
-
-header strong {
-  font-family: Charter, Georgia, serif;
-  font-size: 28px;
-  line-height: 1;
+  color: var(--lilac);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 input {
   width: 100%;
   height: 40px;
-  border: 1px solid var(--line);
+  margin-bottom: 6px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
   border-radius: 8px;
-  padding: 0 10px;
-  color: var(--ink);
-  background: var(--field);
-  font: 13px/1.2 SFMono-Regular, Consolas, monospace;
+  color: var(--chalk);
+  background: transparent;
+  font: inherit;
 }
 
-input:focus,
-button:focus {
-  outline: 3px solid rgba(30, 132, 94, 0.24);
+input::placeholder {
+  color: #8f7cc0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold);
   outline-offset: 2px;
 }
 
 button {
-  min-height: 43px;
+  min-height: 42px;
   border: 0;
   border-radius: 8px;
-  color: #fffdf5;
-  background: var(--ink);
+  color: var(--ground);
+  background: var(--gold);
   font: inherit;
-  font-weight: 900;
+  font-weight: 700;
   cursor: pointer;
 }
 
 button.secondary {
-  color: var(--ink);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--chalk);
+  background: var(--raised);
 }
 
 button:disabled {
   cursor: wait;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 
 p {
   min-height: 38px;
-  margin: 0;
-  color: var(--muted);
+  margin: 6px 0 0;
+  color: var(--lilac);
   font-size: 13px;
   line-height: 1.45;
 }
 
 p.error {
-  color: var(--red);
+  color: #ffb59e;
 }
 
 #debug-output {
   width: 100%;
   height: 90px;
-  resize: none;
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 8px;
-  color: var(--muted);
-  background: var(--field);
-  font: 11px/1.35 SFMono-Regular, Consolas, monospace;
+  resize: none;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  color: var(--lilac);
+  background: transparent;
+  font: 11px/1.35 ui-monospace, monospace;
 }

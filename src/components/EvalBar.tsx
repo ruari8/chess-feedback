@@ -1,31 +1,14 @@
-import { scoreLabel, winChance } from '../chessReview';
+import { memo } from 'react';
+import { scoreLabel, winChance, type Color } from '../chess/review';
 
-/** Vertical evaluation bar. `whiteCp` is from White's point of view. */
-export function EvalBar({
-  whiteCp,
-  orientation,
-}: {
-  whiteCp: number | null;
-  orientation: 'white' | 'black';
-}) {
-  const whiteShare = whiteCp === null ? 50 : winChance(whiteCp);
-  const label = scoreLabel(whiteCp);
-  const whiteAhead = (whiteCp ?? 0) >= 0;
-
+/** `whiteCp` is from White's point of view. Null hides the score, e.g. while solving. */
+export const EvalBar = memo(function EvalBar({ whiteCp, orientation }: { whiteCp: number | null; orientation: Color }) {
+  const share = Math.abs(whiteCp ?? 0) >= 90000 ? (whiteCp! > 0 ? 100 : 0) : winChance(whiteCp ?? 0);
+  const whiteAhead = share >= 50;
   return (
-    <div
-      className={`eval-bar ${orientation === 'black' ? 'flipped' : ''}`}
-      role="meter"
-      aria-label="Evaluation"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(whiteShare)}
-      aria-valuetext={label}
-    >
-      <span className="eval-bar-white" style={{ height: `${whiteShare}%` }} />
-      {whiteCp === null ? null : (
-        <strong className={whiteAhead ? 'white-label' : 'black-label'}>{label.replace(/^\+/, '')}</strong>
-      )}
+    <div className={`eval-bar ${orientation === 'b' ? 'flipped' : ''}`} role="img" aria-label={whiteCp === null ? 'Evaluation hidden' : `Evaluation ${scoreLabel(whiteCp)}`}>
+      <span style={{ transform: `scaleY(${share / 100})` }} />
+      {whiteCp !== null ? <b className={whiteAhead ? 'white' : 'black'}>{scoreLabel(whiteCp).replace(/^[+-]/, '')}</b> : null}
     </div>
   );
-}
+});

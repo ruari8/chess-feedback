@@ -1,0 +1,158 @@
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--ground); }
+.tabs button {
+  flex: 1;
+  min-height: 38px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--lilac);
+  font-weight: 650;
+  cursor: pointer;
+}
+.tabs button:hover { color: var(--chalk); }
+.tabs button[aria-selected='true'] { background: var(--raised); color: var(--chalk); }
+.threat-note { margin-top: 10px; color: var(--peach); }
+
+.summary { display: grid; align-content: start; gap: 26px; }
+.summary-side { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.summary h2 { margin-bottom: 8px; }
+.scores { width: 100%; border-collapse: collapse; }
+.scores th,
+.scores td { padding: 5px 0; font-weight: 600; text-align: right; }
+.scores thead th { color: var(--lilac); font-size: 0.875rem; }
+.scores tbody th { display: flex; align-items: center; gap: 10px; font-weight: 500; text-align: left; }
+.scores td { width: 86px; }
+.scores .zero { color: #7a65b3; font-weight: 450; }
+.scores .accuracy td { font-size: 1.35rem; font-weight: 800; font-stretch: 112%; }
+.scores .accuracy th { min-height: 42px; }
+
+.lesson p { margin-bottom: 8px; }
+.moments { display: grid; margin: 0 -10px; }
+.moments button {
+  display: grid;
+  grid-template-columns: 24px 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.moments button:hover { background: var(--raised); }
+.moments b { font-stretch: 94%; }
+.moments span { color: var(--lilac); line-height: 1.3; }
+
+.next-moment { margin-left: auto; }
+
+.move-list {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  scrollbar-color: var(--line) transparent;
+}
+.move-list li {
+  display: grid;
+  grid-template-columns: 34px 1fr 1fr;
+  align-items: center;
+  gap: 4px;
+}
+.move-number { color: #9280c0; font-size: 0.875rem; }
+.move-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-weight: 550;
+  font-stretch: 94%;
+  cursor: pointer;
+}
+.move-list button:hover { background: var(--raised); }
+.move-list button[aria-current] { background: var(--chalk); color: var(--ground); }
+.move-list button.pending { color: #7a65b3; }
+
+.eval-graph {
+  position: relative;
+  flex: none;
+  height: 84px;
+  margin-top: auto;
+  border-radius: 6px;
+  background: #0f0620;
+  cursor: pointer;
+}
+.eval-graph svg { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.eval-graph polygon { fill: #d9cdf4; }
+.eval-graph line { stroke: #8463c0; stroke-width: 1; stroke-dasharray: 3 4; }
+.graph-cursor { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--gold); }
+.graph-dot {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px;
+  border: 2px solid #0f0620;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.graph-dot.mistake { background: var(--coral); }
+.graph-dot.blunder { background: var(--red); }
+.graph-dot.miss { background: #0f0620; border-color: var(--gold); }
+.eval-graph figcaption {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--chalk);
+  color: var(--ground);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.eval-graph figcaption.left { transform: translateX(-100%); }
+.eval-graph figcaption span { margin-left: 8px; opacity: 0.75; }
+
+.engine-lines { display: grid; gap: 4px; }
+.engine-lines button,
+.alternatives button {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ground);
+  text-align: left;
+  cursor: pointer;
+}
+.engine-lines button:hover,
+.alternatives button:hover { background: var(--raised); }
+.engine-lines b { min-width: 46px; }
+.engine-lines span { font-stretch: 92%; }
+.opening h3 { margin-top: 10px; }
+.alternatives { display: grid; gap: 4px; }
+.alternatives b { min-width: 68px; }
+.alternatives span { flex: 1; min-width: 0; font-size: 0.9rem; line-height: 1.3; }
+.alternatives em { padding: 1px 8px; border-radius: 5px; background: var(--raised); font-style: normal; font-size: 0.8rem; font-weight: 650; }
+
+@media (min-width: 961px) {
+  /* Scrolls on its own, so the graph under it stays in view. */
+  .summary { flex: 1; min-height: 0; margin-right: -14px; padding-right: 14px; overflow-y: auto; scrollbar-color: var(--line) transparent; }
+}
+@media (max-width: 960px) {
+  .move-list { max-height: 320px; }
+}
+@media (max-height: 780px) and (min-width: 961px) {
+  .move-list { min-height: 96px; }
+  .eval-graph { height: 60px; }
+}
