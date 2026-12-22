@@ -243,7 +243,7 @@ function ReviewGame({ game, movesId }: { game: Game; movesId: string }) {
             orientation={orientation}
             lastMove={lastMove}
             arrows={arrows}
-            badge={!line && retry.chance && retry.status === 'solved' ? { square: retry.chance.uci.slice(2, 4), classification: 'brilliant' } : !line && !retryMove && !inOpening && move ? { square: move.uci.slice(2, 4), classification: move.classification } : null}
+            badge={!line && retry.chance && retry.status === 'solved' ? { square: retry.answerPv[0].slice(2, 4), classification: 'brilliant' } : !line && !retryMove && !inOpening && move ? { square: move.uci.slice(2, 4), classification: move.classification } : null}
             focus={!line && !retryMove && !inOpening && !threatUci && explanation?.tag ? explanation.focus : undefined}
             hint={line ? null : retry.hintSquare}
             movable={retryMove && !line ? (retry.status === 'solving' ? retryMove.color : null) : 'both'}

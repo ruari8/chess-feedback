@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { applyUci, captureGain, colorOf, opposite, parseBoard, pieceValue, squareIndex, squareName, type Board, type Color } from './board';
-import { materialSwing, readLine } from './tactics';
+import { readLine } from './tactics';
 
 /** A piece left where it can be taken for a real loss. */
 export type Sacrifice = {
@@ -49,19 +49,18 @@ export function sacrificeOf(fen: string, uci: string, replyPv: string[] = []): S
       const takers = captures.filter((move) => move.to === offer.square);
       if (takers.length === 0) return false;
       const origin = square === to ? from : square;
-      const lostAnyway = captureGain(before, origin, enemy) >= leastCost && !canBeSaved(fen, before, origin, me);
+      const lostAnyway = captureGain(before, origin, enemy) >= leastCost && !avoidable(fen, before, me);
       return !lostAnyway && !wonBack(played.after, offer, takers.map((move) => move.from + move.to + (move.promotion ?? '')), taken, replyPv, me);
     }) ?? null
   );
 }
 
-/** Some move takes the piece out of danger, so leaving it there was a choice. */
-function canBeSaved(fen: string, board: Board, square: number, color: Color): boolean {
-  const moves = new Chess(fen).moves({ verbose: true });
-  return moves.some((move) => {
+/** Some move keeps everything, so giving the piece up was a choice. In a fork, something goes whatever you do. */
+function avoidable(fen: string, board: Board, color: Color): boolean {
+  return new Chess(fen).moves({ verbose: true }).some((move) => {
     const next = applyUci(board, move.from + move.to + (move.promotion ?? ''));
-    const at = move.from === squareName(square) ? squareIndex(move.to) : square;
-    return captureGain(next, at, opposite(color)) - pieceValue(board[squareIndex(move.to)]) < 1;
+    const worst = Math.max(0, ...next.map((piece, square) => (piece && colorOf(piece) === color ? captureGain(next, square, opposite(color)) : 0)));
+    return worst - pieceValue(board[squareIndex(move.to)]) < leastCost;
   });
 }
 
@@ -71,15 +70,19 @@ function wonBack(fen: string, offer: Sacrifice, takers: string[], taken: number,
   if (accepted) {
     const line = readLine(fen, replyPv);
     if (line.at(-1)?.san.endsWith('#')) return false;
-    return materialSwing(line.slice(0, 2), opposite(me)) - taken < leastCost;
+    return pieceValue(line[0]?.captured) - taken - wholePiece(line[1]?.captured) < leastCost;
   }
   const board = parseBoard(fen);
   return takers.every((uci) => {
     const next = applyUci(board, uci);
-    const best = Math.max(0, ...next.map((piece, square) => (piece && colorOf(piece) !== me ? captureGain(next, square, me) : 0)));
-    return offer.cost - best < leastCost;
+    const best = Math.max(0, ...next.map((piece, square) => (piece && colorOf(piece) !== me && captureGain(next, square, me) > 0 ? wholePiece(piece) : 0)));
+    // The capture on this square is one of the ways to win something back, so start from the whole piece.
+    return pieceValue(offer.piece) - taken - best < leastCost;
   });
 }
+
+/** A queen for a queen is a trade, however it ends. A pawn or two doesn't make up for a piece. */
+const wholePiece = (piece: string | null | undefined) => (pieceValue(piece) >= 3 ? pieceValue(piece) : 0);
 
 /** Legal moves that give something up, for the engine to check. */
 export function sacrifices(fen: string): string[] {

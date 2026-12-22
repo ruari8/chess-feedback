@@ -43,11 +43,12 @@ export function useRetry(move: ReviewMove | null, chance: Chance | null = null) 
     const { signal } = controller.current;
     (chance ? judgeHunt(move, chance, uci, signal) : judgeRetry(move, uci, signal))
       .then((verdict) => {
+        if (signal.aborted) return;
         const solved = verdict.result === 'best' || verdict.result === 'good';
         setState({ ...checking, verdict, status: solved ? 'solved' : 'wrong', struggled: checking.struggled || !solved });
       })
       .catch((error: unknown) => {
-        if (isAbortError(error)) return;
+        if (signal.aborted || isAbortError(error)) return;
         setState({ ...checking, status: 'wrong', verdict: { result: 'wrong', headline: "Couldn't check that move", text: 'The engine stopped. Try the move again.' } });
       });
   }
@@ -66,8 +67,10 @@ export function useRetry(move: ReviewMove | null, chance: Chance | null = null) 
     /** What the first hint says, before the second points at the piece. */
     hintHeadline: idea?.headline ?? '',
     offered: offered?.piece ?? null,
+    /** The line to show at the end. In a hunt that's the sacrifice you found, which may not be the one the review did. */
+    answerPv: (chance && (state.verdict?.pv ?? chance.pv)) ?? move?.bestPv ?? [],
     /** Why the answer works. */
-    reason: move && chance ? sacrificeText(move, chance) : (idea?.body[0] ?? ''),
+    reason: move && chance ? sacrificeText(move, chance.pv) : (idea?.body[0] ?? ''),
     fen: move ? (state.tried ? fenAfter(move.before, state.tried) : move.before) : null,
     arrows,
     /** First hint describes the idea, the second shows the piece. */

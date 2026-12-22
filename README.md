@@ -18,6 +18,7 @@ Live app: [chess.ruari.dev](https://chess.ruari.dev)
 - Runs a pool of Stockfish 19 (lite NNUE) workers, so a game takes a few seconds on a fast laptop.
 - Classifies every move from the drop in winning chances, using Chess.com's published thresholds and Lichess' win-probability and accuracy formulas.
 - Explains moves in words: what was hanging, which fork or pin was missed, what the reply is and why the better move works. This comes from a rule-based tactics reader over the engine's lines ([`src/chess/coach.ts`](./src/chess/coach.ts)), not a language model.
+- Marks sacrifices that work as brilliant and only-moves as great. It also checks your own moves for sacrifices the engine's first choice hides, and lets you hunt for the ones you missed.
 - Lets you retry a mistake, play out your own line with live analysis, or show what the other side is threatening.
 - Names the opening, shows who left theory and where, and lists the alternatives.
 
@@ -30,6 +31,8 @@ Live app: [chess.ruari.dev](https://chess.ruari.dev)
 - **Patterns:** 20 themes, each with what to look for.
 
 **Progress** tracks ratings, accuracy, the causes of your mistakes, how they relate to time spent and stage of the game, and your score in each opening.
+
+**Looks:** five themes (Mamba, Arcade, Print shop, Grand prix, Cherry blossom), each with its own pieces. Mix them however you like in Settings.
 
 Everything is stored in the browser's IndexedDB. There is no account and no server. Use **Settings > Download backup** to move it to another machine.
 
@@ -161,7 +164,7 @@ docker compose -f compose.caddy.yaml up -d --build
 - Stockfish.js 19 (`public/engine/`) is GPLv3; see `public/engine/COPYING.txt`.
 - Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). Rebuild `public/openings.json` from `data/openings/*.tsv` with `node scripts/build-openings.mjs`.
 - Puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). Rebuild `public/puzzle-data/` with `node scripts/build-puzzles.mjs <lichess_db_puzzle.csv>`.
-- Club is recoloured from the rhosgfx set (CC0). Apex, Jelly, Lacquer and Pocket are original designs (MIT). The typeface is Archivo (OFL).
+- Club is recoloured from the rhosgfx set (CC0). Pixel, Cut paper, Apex and Lacquer were drawn for this app (MIT). The typeface is Archivo (OFL).
 
 ## License
 

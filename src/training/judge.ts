@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import { explainMove, explainSacrifice, mateReply } from '../chess/coach';
 import { evaluatePosition, isError, mateIn, moveToUci, reviewMove, uciToSan, winChanceFor, type Chance, type ReviewMove } from '../chess/review';
 import { opposite } from '../chess/board';
+import { sacrificeOf } from '../chess/sacrifice';
 import type { EngineAnalysis } from '../chess/engine';
 import { liveEngine } from '../data/reviewer';
 
@@ -11,6 +12,8 @@ export type Verdict = {
   text: string;
   /** The answer that refutes a wrong move. */
   replyUci?: string;
+  /** Best play from the position, starting with the move that was tried. */
+  pv?: string[];
 };
 
 const quick = { depth: 15, nodes: 300_000 };
@@ -29,7 +32,7 @@ export async function judgeRetry(original: ReviewMove, uci: string, signal: Abor
   const after = await liveEngine().analyze(move.after, { ...quick, signal });
   const winAfter = winChanceFor(original.color, evaluatePosition(move.after, after));
   if (winAfter >= original.winBefore - 4) {
-    return { result: 'good', headline: 'That works too', text: `${move.san} is about as strong as ${original.bestSan}, the engine's pick.` };
+    return { result: 'good', headline: 'That works too', text: `${move.san} is about as strong as ${original.bestSan}, the engine's pick.`, pv: [uci, ...(after.lines[0]?.pv ?? [])] };
   }
 
   const judged = reviewMove({ ply: original.ply, move, before: knownAnalysis(original.before, original), after });
@@ -40,19 +43,24 @@ export async function judgeRetry(original: ReviewMove, uci: string, signal: Abor
   return { result: 'wrong', headline: 'Not this one', text: explained, replyUci: after.lines[0]?.pv[0] };
 }
 
-/** Judges a try at finding the sacrifice that was there. Other good moves get credit, but the search goes on. */
+/** Judges a try at finding a sacrifice that works. Other good moves get credit, but the search goes on. */
 export async function judgeHunt(original: ReviewMove, chance: Chance, uci: string, signal: AbortSignal): Promise<Verdict> {
   const move = playUci(original.before, uci);
   if (uci === chance.uci) {
-    return { result: 'best', headline: 'Brilliant!', text: sacrificeText(original, chance) };
+    return brilliant(original, chance.pv);
   }
   const strong: Verdict = { result: 'better', headline: 'Strong, but not the brilliant one', text: `${move.san} is a good move. The one you're after gives something up.` };
+  // There can be more than one, and any of them will do.
+  if (uci === original.bestUci && sacrificeOf(original.before, uci, original.bestPv.slice(1))) return brilliant(original, original.bestPv);
   if (uci === original.bestUci || (uci === original.uci && !isError(original) && original.classification !== 'inaccuracy')) return strong;
   const verdict = await judgeRetry(original, uci, signal);
-  return verdict.result === 'good' ? strong : verdict;
+  if (verdict.result !== 'good') return verdict;
+  return verdict.pv && sacrificeOf(original.before, uci, verdict.pv.slice(1)) ? brilliant(original, verdict.pv) : strong;
 }
 
-export const sacrificeText = (move: ReviewMove, chance: Chance) => explainSacrifice(move.before, chance.pv, { you: move.color }).join(' ');
+const brilliant = (move: ReviewMove, pv: string[]): Verdict => ({ result: 'best', headline: 'Brilliant!', text: sacrificeText(move, pv), pv });
+
+export const sacrificeText = (move: ReviewMove, pv: string[]) => explainSacrifice(move.before, pv, { you: move.color }).join(' ');
 
 /** Explains why a move fails in a puzzle, where only the solution line is known. */
 export async function explainPuzzleMiss(fen: string, uci: string, signal: AbortSignal): Promise<{ text: string; replyUci?: string }> {
@@ -73,10 +81,13 @@ function explainWrong(move: ReviewMove): string {
   if (mated !== null && reply) return mateReply(move.san, reply, mated);
   if (move.classification === 'blunder' || move.classification === 'mistake' || move.classification === 'inaccuracy') {
     const { body, tag } = explainMove(move, move.color);
-    if (!tag?.startsWith('missed')) return body[0];
+    if (!tag?.startsWith('missed') && !namesMove(body[0], move.bestSan)) return body[0];
   }
   return move.winAfter >= 55 ? `${move.san} keeps you better, but there's something much stronger.` : `${move.san} lets the chance go. There's something much stronger.`;
 }
+
+/** "Bxe5 is the way to do it" gives the answer away. "The knight on e5" doesn't. */
+const namesMove = (text: string, san: string) => text.split(/[\s,.:]+/).some((word, index, words) => word === san && words[index - 1] !== 'on');
 
 function ideaText(move: ReviewMove): string {
   return explainMove(move, move.color).body[0];

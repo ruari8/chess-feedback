@@ -31,7 +31,7 @@ export function RetryPanel({ move, retry, context, why, next }: { move: ReviewMo
       ) : (
         <p>{retry.status === 'shown' ? retry.reason : retry.verdict?.text}</p>
       )}
-      {finished ? <p className="line-text">{lineLabels(move.before, pvToSan(move.before, chance?.pv ?? move.bestPv, 6)).join(' ')}</p> : null}
+      {finished ? <p className="line-text">{lineLabels(move.before, pvToSan(move.before, retry.answerPv, 6)).join(' ')}</p> : null}
       {finished && why ? (
         <p>
           In the game you played <b>{moveLabel(move.before, move.san)}</b>. {why}

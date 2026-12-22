@@ -27,7 +27,9 @@ export async function findChance(fen: string, known: EngineAnalysis, analyze: An
   for (const line of quick.lines) {
     if (winOf(line) < best - soundLoss - doubt) break;
     const uci = line.pv[0];
+    if (!uci) continue;
     const [found] = (await analyze(fen, { ...search, multiPv: 1, searchMoves: [uci] })).lines;
+    if (!found?.pv.length) continue;
     const without = known.lines.find((other) => other.pv[0] !== uci);
     const win = winOf(found);
     if (win > best - soundLoss && isBrilliant(win, winOf(without)) && sacrificeOf(fen, uci, found.pv.slice(1))) {

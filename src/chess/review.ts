@@ -246,7 +246,7 @@ function classify(
   if (loss < 2 && slip >= 200) return 'good';
 
   // Without the sacrifice, the best on offer was the next move down, or the engine's own pick.
-  if (loss < soundLoss && isBrilliant(move.winAfter, isBest ? (winSecond ?? 0) : move.winBefore) && sacrificeOf(move.before, move.uci, move.replyPv)) return 'brilliant';
+  if (!move.repetition && loss < soundLoss && isBrilliant(move.winAfter, isBest ? (winSecond ?? 0) : move.winBefore) && sacrificeOf(move.before, move.uci, move.replyPv)) return 'brilliant';
   if (isBest || loss < 1) {
     const onlyMove = winSecond !== null && move.winBefore - winSecond >= 20 && move.winBefore < 97;
     return onlyMove && isBest && !isObviousRecapture(move) ? 'great' : 'best';

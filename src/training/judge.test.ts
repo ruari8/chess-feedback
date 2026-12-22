@@ -28,6 +28,22 @@ describe('judging a move', () => {
     expect(verdict).toMatchObject({ result: 'wrong', headline: "That's what you played", text: 'After Rg4, Ra1# is checkmate.' });
     expect(analyze).not.toHaveBeenCalled();
   });
+
+  it('does not name the answer when the wrong piece takes', async () => {
+    // Bxe5 wins the knight. Nxe5 does too, but leaves the bishop on e2 behind.
+    const at = '6k1/8/8/4n3/5Bb1/5N2/4B3/6K1 w - - 0 1';
+    const [king, knight] = [new Chess(at).move('Kf1'), new Chess(at).move('Nxe5')];
+    const original = reviewMove({
+      ply: 1,
+      move: king,
+      before: result(at, { type: 'cp', value: 150 }, ['f4e5', 'g4f3', 'e2f3']),
+      after: result(king.after, { type: 'cp', value: 300 }, ['e5f3', 'e2f3', 'g4f3']),
+    });
+    analyze.mockResolvedValueOnce(result(knight.after, { type: 'cp', value: 0 }, ['g4e2', 'g1f2', 'e2b5']));
+    const verdict = await judgeRetry(original, 'f3e5', signal);
+    expect(verdict).toMatchObject({ result: 'better', replyUci: 'g4e2' });
+    expect(verdict.text).toBe("Nxe5 lets the chance go. There's something much stronger.");
+  });
 });
 
 describe('hunting for a sacrifice', () => {
@@ -48,5 +64,11 @@ describe('hunting for a sacrifice', () => {
     const other = new Chess(legal).move('d3');
     analyze.mockResolvedValueOnce(result(other.after, { type: 'cp', value: -115 }, ['g8f6']));
     expect(await judgeHunt(played, chance, 'd2d3', signal)).toMatchObject({ result: 'better' });
+  });
+
+  it('accepts another sacrifice that works just as well', async () => {
+    const other = new Chess(legal).move('Bxf7+');
+    analyze.mockResolvedValueOnce(result(other.after, { type: 'cp', value: -118 }, ['e8f7', 'f3e5', 'e5e8']));
+    expect(await judgeHunt(played, chance, 'c4f7', signal)).toMatchObject({ result: 'best', headline: 'Brilliant!', pv: ['c4f7', 'e8f7', 'f3e5', 'e5e8'] });
   });
 });
