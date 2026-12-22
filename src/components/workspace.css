@@ -56,7 +56,22 @@
 .player-side { width: 14px; height: 14px; border-radius: calc(4px * var(--round)); }
 .player-side.w { background: var(--eval-white); box-shadow: 0 0 0 1.5px var(--soft); }
 .player-side.b { background: var(--eval-black); box-shadow: 0 0 0 1.5px var(--soft); }
+.player strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-material { display: flex; align-items: center; gap: 8px; flex: none; }
 .player-lead { color: var(--accent); font-weight: 700; }
+.taken { display: flex; gap: 2px; }
+.taken-kind { display: flex; }
+.taken-kind > span {
+  width: 26px;
+  height: 26px;
+  margin-inline: -3px;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+.taken-kind > span + span { margin-left: -11px; }
+/* Dark pieces need an edge to show on a dark page. */
+.taken-kind > [class^='b'] { filter: drop-shadow(0 0 0.7px var(--ink)) drop-shadow(0 0 0.7px var(--ink)); }
 .player-clock {
   margin-left: auto;
   padding: 3px 10px;
@@ -161,6 +176,9 @@
   .stage-board { grid-template-columns: 12px var(--board); gap: 6px; }
   .stage > .player,
   .stage > .controls { margin-left: 18px; }
+  .player { display: grid; grid-template-columns: auto minmax(0, auto) auto 1fr; row-gap: 2px; }
+  .player-material { grid-area: 2 / 1 / auto / -1; min-height: 26px; }
+  .player-clock { grid-area: 1 / 4; }
   .eval-bar b { display: none; }
   .controls { gap: 4px; }
   .controls .button { padding-inline: 12px; }

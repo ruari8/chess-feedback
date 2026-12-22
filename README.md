@@ -20,6 +20,7 @@ Live app: [chess.ruari.dev](https://chess.ruari.dev)
 - Explains moves in words: what was hanging, which fork or pin was missed, what the reply is and why the better move works. This comes from a rule-based tactics reader over the engine's lines ([`src/chess/coach.ts`](./src/chess/coach.ts)), not a language model.
 - Marks sacrifices that work as brilliant and only-moves as great. It also checks your own moves for sacrifices the engine's first choice hides, and lets you hunt for the ones you missed.
 - Lets you retry a mistake, play out your own line with live analysis, or show what the other side is threatening.
+- Shows what each player has captured and who is ahead on points, including while you try out your own lines.
 - Names the opening, shows who left theory and where, and lists the alternatives.
 
 **Puzzles**
